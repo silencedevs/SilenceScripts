@@ -5,7 +5,7 @@ local GITHUB = "https://github.com/silencedevs/SilenceScripts"
 local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/"
 local IS_CHRISTMAS = os.time() < os.time({year = 2026, month = 12, day = 31, hour = 0})
 
-local environment = getgenv()
+local environment = type(getgenv) == "function" and getgenv() or _G
 
 local function import(path)
     return loadstring(game:HttpGet(ROOT .. path))()

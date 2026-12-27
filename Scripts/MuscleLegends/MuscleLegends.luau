@@ -3,7 +3,7 @@ local LINKS = {
     Discord = "https://discord.gg/9eFf93Kg8D",
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
-local VERSION = "5.0.0"
+local VERSION = "5.0.1"
 local IS_CHRISTMAS = os.time() < os.time({year = 2026, month = 12, day = 31, hour = 0})
 
 local COLORS = {
@@ -190,12 +190,21 @@ local function waitUntil(seconds, condition)
     return true
 end
 
+local WARN_SECONDS = 600
+Modules.Errors.WarnedAt = {}
+
 function Modules.Errors:Report(name, message)
     local text = `{name}: {message}`
-    if self.Last ~= text then
-        self.Last = text
+    self.Last = text
+    if os.clock() - (self.WarnedAt[text] or -math.huge) > WARN_SECONDS then
+        self.WarnedAt[text] = os.clock()
         warn(`[Silence] {text}`)
     end
+end
+
+function Modules.Errors:Describe()
+    local known, executor = pcall(identifyexecutor)
+    return `{self.Last}\nSilence {VERSION}, {known and executor or "unknown executor"}`
 end
 
 function Modules.Errors:Guard(name, callback, ...)
@@ -382,17 +391,21 @@ function Modules.Character:IsAlive()
     return self.Root ~= nil and self.Root.Parent ~= nil and self.Humanoid.Health > 0
 end
 
+function Modules.Character:Refresh()
+    local model = LocalPlayer.Character
+    local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 or not model:FindFirstChild("HumanoidRootPart") then
+        return false
+    end
+    if self.Model ~= model or not self:IsAlive() then
+        self:Bind(model)
+    end
+    return self:IsAlive()
+end
+
 function Modules.Character:WaitForLife(seconds)
     return waitUntil(seconds, function()
-        local model = LocalPlayer.Character
-        local humanoid = model and model:FindFirstChildOfClass("Humanoid")
-        if not humanoid or humanoid.Health <= 0 or not model:FindFirstChild("HumanoidRootPart") then
-            return false
-        end
-        if self.Model ~= model then
-            self:Bind(model)
-        end
-        return self:IsAlive()
+        return self:Refresh()
     end)
 end
 
@@ -414,6 +427,7 @@ local MOUNT = {
     Attempts = 4,
     ButtonAttempts = 2,
     Timeout = 1.5,
+    Settle = 0.2,
 }
 
 function Modules.Machines:Current()
@@ -446,20 +460,21 @@ function Modules.Machines:FindSeat(machine)
     if seat then
         return seat
     end
-    LocalPlayer:RequestStreamAroundAsync(machine:GetPivot().Position, 5)
+    local position = machine:GetPivot().Position
+    LocalPlayer:RequestStreamAroundAsync(position, 5)
+    Modules.Character:MoveTo(CFrame.new(position + Vector3.yAxis * 10))
     return machine:WaitForChild("interactSeat", 5)
 end
 
 function Modules.Machines:PressButton(seat)
-    if type(firesignal) ~= "function" then
+    if type(firesignal) ~= "function" or self.ButtonFails then
         return false
     end
     for _, gui in PlayerData.Gui:GetChildren() do
         if gui.Name == "machineGui" and gui:IsA("BillboardGui") and gui.Adornee == seat then
             local button = gui:FindFirstChild("interactButton")
             if button then
-                firesignal(button.Activated)
-                return true
+                return (pcall(firesignal, button.Activated))
             end
         end
     end
@@ -467,32 +482,31 @@ function Modules.Machines:PressButton(seat)
 end
 
 function Modules.Machines:Mount(machine)
+    local buttonFailed = self.ButtonFails == true
     for attempt = 1, MOUNT.Attempts do
         if not Modules.Character:IsAlive() or not machine.Parent or self:IsOccupied(machine) then
             return false
         end
         local seat = self:FindSeat(machine)
-        if seat then
-            if PlayerData.MachineInUse.Value == seat then
-                return true
-            end
-            Modules.Body:Shrink()
-            Modules.Character:MoveTo(seat.CFrame + Vector3.yAxis * 3)
-            task.wait(0.2)
-            if attempt > MOUNT.ButtonAttempts then
-                if not Remotes.Machine:InvokeServer("useMachine", seat) then
-                    return false
-                end
-            else
-                self:PressButton(seat)
-            end
-            local mounted = waitUntil(MOUNT.Timeout, function()
-                return PlayerData.MachineInUse.Value == seat
-            end)
-            if mounted then
-                return true
-            end
+        if not seat then
+            return false
         end
+        if PlayerData.MachineInUse.Value == seat then
+            return true
+        end
+        Modules.Body:Shrink()
+        Modules.Character:MoveTo(seat.CFrame + Vector3.yAxis * 3)
+        task.wait(MOUNT.Settle + Modules.Reps:Ping() / 1000)
+        local pressed = attempt <= MOUNT.ButtonAttempts and self:PressButton(seat)
+        local accepted = pressed or Remotes.Machine:InvokeServer("useMachine", seat)
+        local mounted = accepted and waitUntil(MOUNT.Timeout, function()
+            return PlayerData.MachineInUse.Value == seat
+        end)
+        if mounted then
+            self.ButtonFails = not pressed and buttonFailed
+            return true
+        end
+        buttonFailed = buttonFailed or pressed
     end
     return false
 end
@@ -545,6 +559,8 @@ function Modules.Control:Halt()
     local job = self.Current
     self.Current = nil
     self.Session:Clean()
+    Modules.Training:PutPartBack()
+    Modules.Training:HidePart(nil)
     if job and job.Stop then
         Modules.Errors:Guard(job.Name, job.Stop, job)
     end
@@ -613,7 +629,7 @@ function Modules.Control:ReturnToOrigin()
 end
 
 function Modules.Control:Step()
-    if not Modules.Character:IsAlive() then
+    if not Modules.Character:IsAlive() and not Modules.Character:Refresh() then
         if self.Current then
             self:Halt()
         end
@@ -1022,8 +1038,22 @@ end
 
 function Modules.Protection:StartAntiAfk()
     Root:Connect(LocalPlayer.Idled, function()
-        Services.VirtualUser:CaptureController()
-        Services.VirtualUser:ClickButton2(Vector2.zero)
+        local clicked = pcall(function()
+            Services.VirtualUser:CaptureController()
+            Services.VirtualUser:ClickButton2(Vector2.zero)
+        end)
+        clicked = clicked or pcall(function()
+            local input = game:GetService("VirtualInputManager")
+            input:SendKeyEvent(true, Enum.KeyCode.F15, false, game)
+            input:SendKeyEvent(false, Enum.KeyCode.F15, false, game)
+        end)
+        clicked = clicked or pcall(function()
+            mousemoverel(1, 0)
+            mousemoverel(-1, 0)
+        end)
+        if not clicked then
+            Modules.Errors:Report("Anti AFK", "Your executor does not allow it, use its own anti AFK")
+        end
     end)
 end
 
@@ -1418,8 +1448,16 @@ function Modules.Reconnect:Join()
     Services.TeleportService:Teleport(game.PlaceId, LocalPlayer)
 end
 
-function Modules.Reconnect:Check()
-    if self.Active or Services.GuiService:GetErrorType() ~= Enum.ConnectionError.DisconnectErrors then
+function Modules.Reconnect:IsDisconnected(message)
+    local success, kind = pcall(Services.GuiService.GetErrorType, Services.GuiService)
+    if success then
+        return kind == Enum.ConnectionError.DisconnectErrors
+    end
+    return type(message) == "string" and message ~= ""
+end
+
+function Modules.Reconnect:Check(message)
+    if self.Active or not self:IsDisconnected(message) then
         return
     end
     self.Active = true
@@ -1436,8 +1474,10 @@ function Modules.Reconnect:SetEnabled(enabled)
     self.Scope:Clean()
     self.Active = false
     if enabled then
-        self.Scope:Connect(Services.GuiService.ErrorMessageChanged, function()
-            Modules.Errors:Guard("Auto Reconnect", self.Check, self)
+        Modules.Errors:Guard("Auto Reconnect", function()
+            self.Scope:Connect(Services.GuiService.ErrorMessageChanged, function(message)
+                Modules.Errors:Guard("Auto Reconnect", self.Check, self, message)
+            end)
         end)
         Modules.Errors:Guard("Auto Reconnect", self.Check, self)
     end
@@ -1523,13 +1563,24 @@ end
 
 local MODULE_TIMEOUT = 10
 
+local function requireModule(module)
+    local success, result = pcall(require, module)
+    if not success and type(setthreadidentity) == "function" and type(getthreadidentity) == "function" then
+        local identity = getthreadidentity()
+        pcall(setthreadidentity, 2)
+        success, result = pcall(require, module)
+        pcall(setthreadidentity, identity)
+    end
+    return assert(success and result, result)
+end
+
 local function loadModule(path)
     local success, result = Modules.Errors:Guard("Game", function()
         local instance = Services.ReplicatedStorage
         for name in string.gmatch(path, "[^/]+") do
             instance = assert(instance:WaitForChild(name, MODULE_TIMEOUT), `{path} is missing`)
         end
-        return require(instance)
+        return requireModule(instance)
     end)
     return success and result or nil
 end
@@ -1575,11 +1626,225 @@ local Game = {
     AlienBosses = findModule("shared/config/AlienBossConfig"),
     ChristmasBosses = findModule("shared/config/ChristmasBossConfig"),
     ChristmasStats = findModule("shared/config/ChristmasStatsConfig"),
-    Net = loadModule("packages/Net"),
     Replicator = loadModule("packages/ReplicatorClient"),
 }
 
+Game.IsLimited = not (Game.Functions and Game.Bosses and Game.Enchants and Game.Replicator)
+
+local REBIRTH_COST = {
+    Base = 10000,
+    PerRebirth = 5000,
+    PercentPerPet = 10,
+    CountedPets = 9,
+    LowestShare = 0.1,
+}
+local GYM_IDS = {"Frost", "Mythical", "Eternal", "Legends", "Jungle", "Industrial", "ZeroDegrees"}
+local KNOWN_EFFECTS = {
+    ["Tribal Overlord"] = "2x rebirth gain",
+    ["Titanium Hydra"] = "2x rebirth gain",
+    ["Eclipse Devourer"] = "2x rebirth gain",
+    ["Celestial Polaris Kitsune"] = "2x rebirth gain",
+    ["Swift Samurai"] = "+15% rep speed",
+    ["Omega Overlord"] = "+20% rep speed",
+    ["Omega Emperor"] = "+50% strength gain",
+    ["Powercore Hound"] = "+25% strength gain, +15% durability gain",
+    ["Prism Exchange Hydra"] = "+50% strength gain, +25% durability gain",
+    ["Inferno Drake"] = "+40% strength gain, +40% rep speed",
+}
+
+local function wornPets()
+    local pets = {}
+    for _, slot in LocalPlayer.equippedPets:GetChildren() do
+        local reference = slot:FindFirstChild("petReference")
+        if reference and reference.Value then
+            table.insert(pets, reference.Value)
+        end
+    end
+    return pets
+end
+
+local function perkOf(item, name)
+    local perks = item and item:FindFirstChild("perksFolder")
+    local perk = perks and perks:FindFirstChild(name)
+    return perk and perk.Value or 0
+end
+
+local OwnFunctions = {}
+
+function OwnFunctions.calculatePetRepTimeBoost()
+    local percent = 0
+    for _, pet in wornPets() do
+        local effect = KNOWN_EFFECTS[pet.Name] or ""
+        percent += math.max(perkOf(pet, "repTimeBoostPercent"), tonumber(effect:match("%+(%d+)%% rep speed")) or 0)
+    end
+    return percent / 100
+end
+
+function OwnFunctions.calculatePetRebirthGainMultiplier()
+    local gain = 0
+    for _, pet in wornPets() do
+        gain += tonumber((KNOWN_EFFECTS[pet.Name] or ""):match("(%d+)x rebirth gain")) or 0
+    end
+    for _, name in {"equippedPowerUp", "equippedPowerUp2"} do
+        local slot = LocalPlayer:FindFirstChild(name)
+        gain += perkOf(slot and slot.Value, "rebirthGainMultiplier")
+    end
+    return gain
+end
+
+function OwnFunctions.calculateRequiredRebirthStrength(rebirths)
+    local first = LocalPlayer:GetAttribute("OnboardingRebirthStrength")
+    if rebirths == 0 and type(first) == "number" then
+        return first
+    end
+    local cheaper = 0
+    for _, pet in wornPets() do
+        cheaper += pet.Name == "Speedy Sally" and 1 or 0
+    end
+    cheaper = math.min(cheaper, REBIRTH_COST.CountedPets) + (LocalPlayer:GetAttribute("UltimateGoldenRebirth") or 0)
+    local share = math.max(1 - cheaper * REBIRTH_COST.PercentPerPet / 100, REBIRTH_COST.LowestShare)
+    return (REBIRTH_COST.Base + rebirths * REBIRTH_COST.PerRebirth) * share
+end
+
+function OwnFunctions.findEmptyPetSlot(passes, slots)
+    local limit = LocalPlayer.MembershipType == Enum.MembershipType.Premium and 3 or 2
+    limit += passes:FindFirstChild("+2 Pet Slots") and 2 or 0
+    limit += passes:FindFirstChild("+3 Pet Slots") and 3 or 0
+    limit += LocalPlayer:GetAttribute("UltimatePetSlot") or 0
+    for _, name in {"IndustrialPetSlot", "ZeroDegreesPetSlot"} do
+        local value = LocalPlayer:GetAttribute(name)
+        limit += (value == 1 or value == true) and 1 or 0
+    end
+    local used = 0
+    local empty
+    for index = 1, 13 do
+        local slot = slots:FindFirstChild(`pet{index}`)
+        if slot and slot.Value then
+            used += 1
+        elseif slot then
+            empty = empty or slot
+        end
+    end
+    return used < limit and empty or nil
+end
+
+function OwnFunctions.checkIfPlayerCanUseMachine(_, requirements)
+    local needed = requirements:GetChildren()
+    if #needed == 0 or requirements.Parent:GetAttribute("IsOvercharged") == true then
+        return true
+    end
+    for _, requirement in needed do
+        local stat = PlayerData.Leaderstats:FindFirstChild(requirement.Name) or LocalPlayer:FindFirstChild(requirement.Name)
+        if stat and stat.Value >= requirement.Value then
+            return true
+        end
+    end
+    return false
+end
+
+function OwnFunctions.calculateUltimateRebirthCost()
+    return math.huge
+end
+
+function OwnFunctions.checkForCompleteQuest(quest)
+    local requirements = quest:FindFirstChild("requirements")
+    for _, goal in requirements and requirements:GetChildren() or {} do
+        local progress = goal:FindFirstChild("progress")
+        if progress and progress.Value < goal.Value then
+            return false
+        end
+    end
+    return requirements ~= nil
+end
+
+function OwnFunctions.getNextQuestInOrder(_, line)
+    local quests = line:FindFirstChild("Quests")
+    if not quests then
+        return nil, false, false
+    end
+    local active = PlayerData.Quests["Story Quests"]:FindFirstChild(line.Name)
+    if active then
+        local quest = active:GetChildren()[1]
+        return quest and quests:FindFirstChild(quest.Name), false, true
+    end
+    local completed = PlayerData.Quests.completedQuests:FindFirstChild(line.Name)
+    local count = #quests:GetChildren()
+    for index = 1, count do
+        local quest = quests:FindFirstChild(tostring(index))
+        if quest and not (completed and completed:FindFirstChild(quest.Name)) then
+            return quest, false, false
+        end
+    end
+    return quests:FindFirstChild(tostring(count)), true, false
+end
+
+function OwnFunctions.isBulkCrystalOpenEnabled()
+    return true
+end
+
+local function unlimited()
+    return math.huge
+end
+
+local function nothing()
+    return {}
+end
+
+Game.Functions = Game.Functions or OwnFunctions
+Game.PetEffects = Game.PetEffects or {
+    Get = function(name)
+        return KNOWN_EFFECTS[name] and {
+            Description = KNOWN_EFFECTS[name],
+        }
+    end,
+}
+Game.Enchants = Game.Enchants or {
+    GetAll = nothing,
+    GetEligible = nothing,
+    Read = function() end,
+    IsEnabled = function()
+        return false
+    end,
+    IsEnchanted = function(item)
+        return item:GetAttribute("Enchant") ~= nil
+    end,
+}
+Game.Inventory = Game.Inventory or {
+    GetPetsTabFree = unlimited,
+    GetFreeForPetName = unlimited,
+    GetMachineSkinsFree = unlimited,
+}
+Game.DailyReward = Game.DailyReward or {
+    ReadSave = nothing,
+    GetState = function()
+        return {
+            ClaimableAt = 0,
+        }
+    end,
+    IsEnabled = function()
+        return true
+    end,
+}
+Game.Upgrades = Game.Upgrades or {
+    ORDER = {},
+}
+
+function Game:Remote(kind, name)
+    return Services.ReplicatedStorage.packages.Net:WaitForChild(`{kind}/{name}`, MODULE_TIMEOUT)
+end
+
+function Game:GymNames()
+    local names = {}
+    for _, id in self.Mastery and self.Mastery.ORDER or GYM_IDS do
+        names[id] = self.Mastery and self.Mastery.GYMS[id].DisplayName or `{(id:gsub("(%l)(%u)", "%1 %2"))} Gym`
+    end
+    return names
+end
+
 function Game:Read(...)
+    if not self.Replicator then
+        return nil
+    end
     self.Data = self.Data or self.Replicator.get("Data")
     return self.Data:TryIndex({...})
 end
@@ -1973,20 +2238,33 @@ function Modules.Pets:Equip(pets)
 end
 
 local REP_ENGINE = {
-    Rate = 325,
-    BurstSeconds = 0.1,
+    Rate = 600,
+    RepsPerStep = 2,
+    BurstSeconds = 0.25,
+    PingInterval = 0.25,
+    PingSmoothing = 0.2,
+    PingDrift = 0.01,
+    BrakedPingDrift = 0.001,
     CongestedPing = 50,
     CongestedShare = 0.4,
     ClearPing = 25,
     ClearShare = 0.2,
-    LongestPause = 15,
+    BrakeShare = 0.3,
     SteadyInterval = 1 / 20,
+    LowestRate = 20,
+    TriesPerRep = 4,
 }
 
 Modules.Reps.Rate = REP_ENGINE.Rate
+Modules.Reps.PerStep = REP_ENGINE.RepsPerStep
+Modules.Reps.Share = 1
+Modules.Reps.CheckedPingAt = 0
 
 function Modules.Reps:Ping()
-    return Services.Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    local success, ping = pcall(function()
+        return Services.Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    return success and ping or LocalPlayer:GetNetworkPing() * 1000
 end
 
 function Modules.Reps:Interval(repTime)
@@ -1995,26 +2273,28 @@ end
 
 function Modules.Reps:PerSecond(repTime)
     local interval = self:Interval(repTime)
-    return interval > 0 and math.min(self.Rate, 1.5 / interval) or self.Rate
+    if interval == 0 then
+        return self.Rate
+    end
+    return math.min(self.Rate, math.max(REP_ENGINE.LowestRate, REP_ENGINE.TriesPerRep / interval))
 end
 
-function Modules.Reps:IsClear()
+function Modules.Reps:WatchPing()
     local now = os.clock()
-    local ping = self:Ping()
-    self.NormalPing = math.min(self.NormalPing or ping, ping)
-    local normal = self.NormalPing
-    if self.PausedAt then
-        local isOver = now - self.PausedAt >= REP_ENGINE.LongestPause
-        if isOver then
-            self.NormalPing = ping
-        end
-        if isOver or ping <= normal + math.max(REP_ENGINE.ClearPing, normal * REP_ENGINE.ClearShare) then
-            self.PausedAt = nil
-        end
-    elseif ping > normal + math.max(REP_ENGINE.CongestedPing, normal * REP_ENGINE.CongestedShare) then
-        self.PausedAt = now
+    if now - self.CheckedPingAt < REP_ENGINE.PingInterval then
+        return
     end
-    return self.PausedAt == nil
+    self.CheckedPingAt = now
+    local ping = self:Ping()
+    self.SmoothPing = self.SmoothPing and self.SmoothPing + (ping - self.SmoothPing) * REP_ENGINE.PingSmoothing or ping
+    local drift = self.Share < 1 and REP_ENGINE.BrakedPingDrift or REP_ENGINE.PingDrift
+    self.NormalPing = math.min(self.NormalPing and self.NormalPing * (1 + drift) or ping, self.SmoothPing)
+    local delay = self.SmoothPing - self.NormalPing
+    if delay > math.max(REP_ENGINE.CongestedPing, self.NormalPing * REP_ENGINE.CongestedShare) then
+        self.Share = REP_ENGINE.BrakeShare
+    elseif delay <= math.max(REP_ENGINE.ClearPing, self.NormalPing * REP_ENGINE.ClearShare) then
+        self.Share = 1
+    end
 end
 
 function Modules.Reps:Fast(repTime, condition)
@@ -2027,11 +2307,9 @@ function Modules.Reps:Fast(repTime, condition)
             checkedAt = os.clock()
             perSecond = self:PerSecond(repTime)
         end
-        if self:IsClear() then
-            pending = math.min(pending + elapsed * perSecond, perSecond * REP_ENGINE.BurstSeconds + 1)
-        else
-            pending = 0
-        end
+        self:WatchPing()
+        local rate = math.max(perSecond * self.Share, math.min(perSecond, REP_ENGINE.LowestRate))
+        pending = math.min(pending + elapsed * rate, rate * REP_ENGINE.BurstSeconds + 1)
         while pending >= 1 do
             pending -= 1
             Remotes.Muscle:FireServer("rep")
@@ -2064,22 +2342,26 @@ local TRAVEL = {
     ArrivalSeconds = 0.5,
     StreamTimeout = 5,
     RefusedSeconds = 60,
+    LongestRefusal = 900,
+    ListSeconds = 10,
 }
 local SPECIAL_GYMS = {
     King = "Muscle King",
     Christmas = "Christmas Gym",
 }
 
-Modules.Machines.Refused = {}
+Modules.Machines.Refused = setmetatable({}, {__mode = "k"})
+Modules.Machines.Failures = setmetatable({}, {__mode = "k"})
 
 local function splitWords(name)
     return (name:gsub("(%l)(%u)", "%1 %2"))
 end
 
 function Modules.Machines:GymOf(machine)
-    for _, id in Game.Mastery and Game.Mastery.ORDER or {} do
+    self.GymNames = self.GymNames or Game:GymNames()
+    for id, name in self.GymNames do
         if machine.Name:find(splitWords(id), 1, true) then
-            return Game.Mastery.GYMS[id].DisplayName
+            return name
         end
     end
     for word, title in SPECIAL_GYMS do
@@ -2115,8 +2397,9 @@ function Modules.Machines:Describe(machine)
 end
 
 function Modules.Machines:All()
-    if not self.Entries then
+    if not self.Entries or os.clock() - self.ListedAt > TRAVEL.ListSeconds then
         self.Entries = {}
+        self.ListedAt = os.clock()
         for _, machine in Folders.Machines:GetChildren() do
             table.insert(self.Entries, self:Describe(machine))
         end
@@ -2235,6 +2518,9 @@ function Modules.Machines:IsForbidden(machine)
 end
 
 function Modules.Machines:IsUsable(entry)
+    if not entry.Model.Parent then
+        return false
+    end
     if entry.Model == self:Current() then
         return true
     end
@@ -2279,10 +2565,15 @@ function Modules.Machines:Reach(entry)
     local arrived = self:Travel(entry)
     if arrived and self:Mount(entry.Model) then
         self.Boarded = entry.Model
+        self.Failures[entry.Model] = nil
         return entry
     end
     if Modules.Character:IsAlive() then
-        self.Refused[entry.Model] = os.clock() + (arrived and TRAVEL.RefusedSeconds or TRAVEL.Pause)
+        local failures = arrived and (self.Failures[entry.Model] or 0) or 0
+        local pause = arrived and TRAVEL.RefusedSeconds * 2 ^ failures or TRAVEL.Pause
+        self.Failures[entry.Model] = arrived and failures + 1 or nil
+        self.Refused[entry.Model] = os.clock() + math.min(pause, TRAVEL.LongestRefusal)
+        Modules.Errors:Report("Training", `Could not use {entry.Model.Name}`)
     end
     return nil
 end
@@ -2412,6 +2703,8 @@ function Modules.Training:LoadPunches()
     end
 end
 
+local TOUCH_TEST_SECONDS = 0.5
+
 function Modules.Training:AnimatePunch()
     self:LoadPunches()
     local current = self.PunchTracks[self.PunchIndex]
@@ -2423,6 +2716,92 @@ function Modules.Training:AnimatePunch()
     self.PunchTracks[self.PunchIndex]:Play()
 end
 
+function Modules.Training:CanFireTouch()
+    if self.FiresTouch == nil then
+        local root = Modules.Character.Root
+        if root.AssemblyRootPart.Anchored then
+            return type(firetouchinterest) == "function"
+        end
+        local part = Instance.new("Part")
+        local touched = false
+        part.Anchored = true
+        part.Transparency = 1
+        part.CanCollide = false
+        part.Position = root.Position + Vector3.yAxis * 300
+        part.Parent = workspace
+        part.Touched:Connect(function(other)
+            touched = touched or other == root
+        end)
+        local firesTouch = pcall(function()
+            firetouchinterest(part, root, 0)
+            firetouchinterest(part, root, 1)
+        end) and waitUntil(TOUCH_TEST_SECONDS, function()
+            return touched
+        end)
+        part:Destroy()
+        if not firesTouch and (Modules.Character.Root ~= root or root.AssemblyRootPart.Anchored) then
+            return false
+        end
+        self.FiresTouch = firesTouch
+    end
+    return self.FiresTouch
+end
+
+function Modules.Training:Touch(part, hand)
+    if self:CanFireTouch() then
+        firetouchinterest(part, hand, 0)
+        firetouchinterest(part, hand, 1)
+        return
+    end
+    self:HidePart(part)
+    self.MovedPart = {
+        Part = part,
+        CFrame = part.CFrame,
+        CanCollide = part.CanCollide,
+        CanTouch = part.CanTouch,
+    }
+    part.CanCollide = false
+    part.CanTouch = false
+    part.CFrame = hand.CFrame
+    part.CanTouch = true
+    Services.RunService.Heartbeat:Wait()
+    Services.RunService.Heartbeat:Wait()
+    self:PutPartBack()
+end
+
+function Modules.Training:HidePart(part)
+    if self.HiddenPart == part then
+        return
+    end
+    if self.HiddenPart then
+        self.HiddenPart.LocalTransparencyModifier = 0
+        for _, gui in self.HiddenGuis do
+            gui.Enabled = true
+        end
+    end
+    self.HiddenPart = part
+    self.HiddenGuis = {}
+    if part then
+        part.LocalTransparencyModifier = 1
+        for _, gui in part:GetDescendants() do
+            if gui:IsA("LayerCollector") and gui.Enabled then
+                gui.Enabled = false
+                table.insert(self.HiddenGuis, gui)
+            end
+        end
+    end
+end
+
+function Modules.Training:PutPartBack()
+    local moved = self.MovedPart
+    self.MovedPart = nil
+    if moved then
+        moved.Part.CFrame = moved.CFrame
+        moved.Part.CanCollide = moved.CanCollide
+        moved.Part.CanTouch = moved.CanTouch
+    end
+end
+
 function Modules.Training:Punch(part)
     if not self:HoldTool("Punch") then
         return
@@ -2430,8 +2809,7 @@ function Modules.Training:Punch(part)
     for _, name in {"RightHand", "LeftHand"} do
         local hand = Modules.Character.Model:FindFirstChild(name)
         if hand then
-            firetouchinterest(part, hand, 0)
-            firetouchinterest(part, hand, 1)
+            self:Touch(part, hand)
         end
     end
     Remotes.Muscle:FireServer("punch", "rightHand")
@@ -2529,6 +2907,9 @@ function Modules.Training:PickMachine()
 end
 
 function Modules.Training:NextMasteryGym()
+    if not Game.Mastery or not Game.Replicator then
+        return nil
+    end
     local progress = Game.Mastery.Normalize(Game:Read("gymMastery"))
     for _, id in Game.Mastery.ORDER do
         local gym = Game.Mastery.GYMS[id]
@@ -2671,6 +3052,7 @@ Modules.Training.ToolJob = Modules.Control:Add({
 })
 
 local REBIRTH = {
+    RefusedCost = 1.1,
     Cooldown = 6,
     Lead = 0.05,
     Burst = 0.5,
@@ -2680,10 +3062,21 @@ local REBIRTH = {
     UsualRepTime = 1,
     PetCheckSeconds = 5,
 }
+local STALL = {
+    Seconds = 6,
+    LongestSeconds = 300,
+    RepTimes = 4,
+    PauseSeconds = 2,
+    PetRetries = 2,
+    PetRetrySeconds = 1,
+    ToolSeconds = 5,
+}
 
 Modules.Farming.UseBestPets = true
 Modules.Farming.NextRebirthAt = 0
 Modules.Farming.MachineScope = Scope.new(Root)
+Modules.Farming.AutoRebirthScope = Scope.new(Root)
+Modules.Farming.BlockScope = Scope.new(Root)
 
 function Modules.Farming:OwnPets()
     local pets = {}
@@ -2736,6 +3129,13 @@ function Modules.Farming:EquipFor(first, second)
     end
 end
 
+function Modules.Farming:EquipBest()
+    local pets = Modules.Pets:ForStrength(REBIRTH.UsualRepTime)
+    if #pets > 0 then
+        self:WearNormally(pets)
+    end
+end
+
 function Modules.Farming:SwapPets(pets, exactly)
     if not self.NormalPets then
         self:RememberPets()
@@ -2744,10 +3144,9 @@ function Modules.Farming:SwapPets(pets, exactly)
         self.WornPets[pet] = true
     end
     if exactly then
-        Modules.Pets:EquipOnly(pets)
-    else
-        Modules.Pets:Equip(pets)
+        return Modules.Pets:EquipOnly(pets)
     end
+    return Modules.Pets:Equip(pets)
 end
 
 function Modules.Farming:RestorePets()
@@ -2773,11 +3172,23 @@ function Modules.Farming:PickStation()
 end
 
 function Modules.Farming:WearStrengthPets()
-    if self.UseBestPets then
-        self:SwapPets(Modules.Pets:ForStrength(REBIRTH.UsualRepTime))
-    else
+    self.StrengthPets = nil
+    if not self.UseBestPets then
+        self.PetMisses = 0
         self:RestorePets()
+        return
     end
+    Modules.Errors:Guard("Best Pets", function()
+        local pets = Modules.Pets:ForStrength(REBIRTH.UsualRepTime)
+        if self:SwapPets(pets, true) then
+            self.StrengthPets = pets
+        end
+    end)
+    self.PetMisses = self.StrengthPets and 0 or (self.PetMisses or 0) + 1
+end
+
+function Modules.Farming:HasLostPets()
+    return self.StrengthPets ~= nil and not Modules.Pets:IsEquipped(self.StrengthPets)
 end
 
 function Modules.Farming:OwnsMachinePets()
@@ -2902,7 +3313,16 @@ function Modules.Farming:ReachStation()
     self:UpdateStation()
     local station = self.Station
     if station and station.Place then
-        return self:HoldStationTool(station)
+        local canLift = station.Needed <= PlayerData.Leaderstats.Strength.Value
+        local held = canLift and waitUntil(STALL.ToolSeconds, function()
+            return not Modules.Character:IsAlive() or self:HoldStationTool(station)
+        end)
+        if held or not Modules.Character:IsAlive() then
+            return held and station or nil
+        end
+        self.Station = nil
+        Modules.Training:DropTools()
+        return Modules.Machines:Board(self:PickStation())
     end
     if station and Modules.Machines:IsUsable(station) then
         return Modules.Machines:Reach(station)
@@ -2920,11 +3340,53 @@ function Modules.Farming:IsTrainingFor(entry, seconds)
     end
 end
 
+function Modules.Farming:HasStalled(entry)
+    local now = os.clock()
+    local strength = PlayerData.Leaderstats.Strength.Value
+    local pause = now - (self.TrainedAt or 0)
+    if pause > STALL.PauseSeconds then
+        self.GainedAt = math.min((self.GainedAt or now) + pause, now)
+    end
+    self.TrainedAt = now
+    if strength ~= self.SeenStrength then
+        self.SeenStrength = strength
+        self.GainedAt = now
+        self.StallSeconds = STALL.Seconds
+    end
+    return now - self.GainedAt > math.max(self.StallSeconds, entry.RepTime * STALL.RepTimes)
+end
+
+function Modules.Farming:StartOver(entry)
+    local stalledBefore = self.StallSeconds > STALL.Seconds
+    self.GainedAt = os.clock()
+    self.StallSeconds = math.min(self.StallSeconds * 2, STALL.LongestSeconds)
+    Modules.Errors:Report("Training", `No gains with {entry.Title or entry.Model.Name}, starting again`)
+    if entry.Model then
+        Modules.Machines:Leave()
+        if stalledBefore then
+            Modules.Machines.Refused[entry.Model] = os.clock() + TRAVEL.RefusedSeconds
+            self.Station = nil
+        end
+    else
+        Modules.Training:DropTools()
+    end
+end
+
 function Modules.Farming:Train(entry, condition)
-    local isTraining = self:IsTrainingFor(entry, TRAINING.BoardSeconds)
+    local misses = self.PetMisses or 0
+    local retriesSoon = misses > 0 and misses <= STALL.PetRetries
+    local isTraining = self:IsTrainingFor(entry, retriesSoon and STALL.PetRetrySeconds or TRAINING.BoardSeconds)
+    local stalled = false
     Modules.Reps:Fast(entry.RepTime, function()
-        return isTraining() and (not condition or condition())
+        if not isTraining() or condition and not condition() or self:HasLostPets() then
+            return false
+        end
+        stalled = self:HasStalled(entry)
+        return not stalled
     end)
+    if stalled then
+        self:StartOver(entry)
+    end
 end
 
 function Modules.Farming:Grow(condition)
@@ -2945,7 +3407,7 @@ function Modules.Farming:RebirthCost()
 end
 
 function Modules.Farming:HasEnoughStrength()
-    return PlayerData.Leaderstats.Strength.Value >= self:RebirthCost()
+    return not self.BlocksRebirths and PlayerData.Leaderstats.Strength.Value >= self:RebirthCost()
 end
 
 function Modules.Farming:RequestRebirth()
@@ -2962,6 +3424,8 @@ function Modules.Farming:RequestRebirth()
     while not acceptedAt and rebirths.Value == before do
         local elapsed = os.clock() - startedAt
         if elapsed > REBIRTH.Timeout then
+            self.CheckedRebirths = before
+            self.CheckedCost = PlayerData.Leaderstats.Strength.Value * REBIRTH.RefusedCost
             return false
         end
         task.spawn(request)
@@ -2993,7 +3457,7 @@ function Modules.Farming:Rebirth()
     if self:PassesTarget(Modules.Pets:RebirthGain()) then
         if self:PassesTarget(math.max(Modules.Pets:AuraRebirths(), 1)) then
             self.RebirthSwitch:Set(false)
-            Modules.Errors:Report("Auto Rebirth", "Stopped, your aura would go past your target")
+            Modules.Errors:Report("Fast Rebirth", "Stopped, your aura would go past your target")
         end
         task.wait(1)
         return
@@ -3014,8 +3478,53 @@ function Modules.Farming:Rebirth()
     end
 end
 
+function Modules.Farming:AutoRebirth()
+    if self.RebirthJob.Enabled or not Modules.Character:IsAlive() then
+        return
+    end
+    local target = self.AutoTarget
+    if target and PlayerData.Leaderstats.Rebirths.Value + Modules.Pets:RebirthGain() > target then
+        self.AutoRebirthSwitch:Set(false)
+        return
+    end
+    if os.clock() >= self.NextRebirthAt and self:HasEnoughStrength() then
+        self:RequestRebirth()
+    end
+end
+
+function Modules.Farming:SetAutoRebirth(enabled)
+    self.AutoRebirthScope:Clean()
+    if enabled then
+        self.AutoRebirthScope:Loop("Auto Rebirth", 0.5, function()
+            self:AutoRebirth()
+        end)
+    end
+end
+
+function Modules.Farming:SetRebirthsBlocked(blocked)
+    self.BlockScope:Clean()
+    self.BlocksRebirths = blocked
+    if not blocked then
+        return
+    end
+    Modules.Errors:Guard("Block Rebirths", function()
+        local controller = requireModule(Services.ReplicatedStorage.client.controllers.RebirthController)
+        local request = controller.RequestRebirth
+        controller.RequestRebirth = function() end
+        self.BlockScope:Add(function()
+            controller.RequestRebirth = request
+        end)
+    end)
+    self.BlockScope:Loop("Block Rebirths", 1, function()
+        if LocalPlayer:GetAttribute("AutoRebirthEnabled") then
+            LocalPlayer:SetAttribute("AutoRebirthEnabled", false)
+            Remotes.SaveSetting:FireServer("autoRebirthOption", "RebirthMenu")
+        end
+    end)
+end
+
 Modules.Farming.RebirthJob = Modules.Control:Add({
-    Name = "Auto Rebirth",
+    Name = "Fast Rebirth",
     Priority = Modules.Control.Priority.Training,
     Interval = 0,
     Run = function()
@@ -3868,7 +4377,7 @@ do
     end
 
     function Modules.Webhook:Post(message)
-        local send = request or http_request
+        local send = request or http_request or type(http) == "table" and http.request or type(syn) == "table" and syn.request
         if type(send) ~= "function" then
             return nil
         end
@@ -4804,11 +5313,16 @@ do
         position = chest.Model:GetPivot().Position
         if prompt and self:Approach(position, prompt.MaxActivationDistance * CHEST.Share) then
             task.wait(RETURN.SettleSeconds)
-            fireproximityprompt(prompt)
-            local opened = waitUntil(CHEST.OpenSeconds, function()
+            local function hasOpened()
                 return LocalPlayer:GetAttribute(chest.Attribute) ~= true
-            end)
-            if opened then
+            end
+            if pcall(fireproximityprompt, prompt) and waitUntil(CHEST.OpenSeconds, hasOpened) then
+                return
+            end
+            prompt:InputHoldBegin()
+            task.wait(prompt.HoldDuration + 0.1)
+            prompt:InputHoldEnd()
+            if waitUntil(CHEST.OpenSeconds, hasOpened) then
                 return
             end
         end
@@ -5012,7 +5526,7 @@ function Modules.Shop:BuyUpgrades()
         local upgrade = Game.Upgrades.UPGRADES[id]
         local cost = Game.Upgrades.Cost(id, Game.Upgrades.LevelFromPlayer(LocalPlayer, id))
         if table.find(self.Upgrades, upgrade.Name) and self:CanPay(cost) then
-            Game.Net:Invoke(Game.Upgrades.REMOTE, id)
+            Game:Remote("RF", Game.Upgrades.REMOTE):InvokeServer(id)
         end
     end
 end
@@ -5168,7 +5682,7 @@ Modules.Quests.Tasks = {
     {
         Type = "Rebirths",
         CanRun = function()
-            if not Modules.Quests.AllowsRebirths or Modules.Farming.RebirthJob.Enabled then
+            if not Modules.Quests.AllowsRebirths or Modules.Farming.BlocksRebirths or Modules.Farming.RebirthJob.Enabled then
                 return false
             end
             return not Modules.Farming:PassesTarget(math.max(Modules.Pets:AuraRebirths(), 1))
@@ -6429,6 +6943,28 @@ function Modules.Boosts:Usable(kept)
     end)
 end
 
+function Modules.Tracker:ActiveBoosts()
+    local active = {}
+    for _, timer in PlayerData.BoostTimers:GetChildren() do
+        if timer.Value > 0 then
+            table.insert(active, timer.Name)
+        end
+    end
+    for _, stat in Game.TimedEvents and self.Stats or {} do
+        table.insert(active, `{stat.Title} x{Game.TimedEvents.GetStatMultiplier(stat.Title)}`)
+    end
+    table.sort(active)
+    return table.concat(active, ", ")
+end
+
+function Modules.Tracker:WatchBoosts()
+    local boosts = self:ActiveBoosts()
+    if self.Boosts and self.Boosts ~= boosts then
+        self:RestartPace()
+    end
+    self.Boosts = boosts
+end
+
 function Modules.Boosts:TimeLeft(name)
     local timer = PlayerData.BoostTimers:FindFirstChild(name)
     return timer and timer.Value or 0
@@ -6649,7 +7185,7 @@ end
 
 function Modules.Rewards:Gifts()
     local claimed = Game:Read("freeGiftsClaimedFolder") or {}
-    local playtime = Game:Read("freeGiftsTimer") or 0
+    local playtime = Game:Read("freeGiftsTimer") or workspace.DistributedGameTime
     local gifts = {}
     for _, gift in Folders.FreeGifts:GetChildren() do
         local number = gift.Name:match("%d+$")
@@ -7259,11 +7795,14 @@ if Modules.Aurora.Event then
             Modules.Aurora:Train()
         end,
     })
-    Root:Connect(Game.Net:RemoteEvent(Game.TimedEvents.REMOTE).OnClientEvent, function(id, _, _, result)
-        if id == AURORA.Id and result ~= nil then
-            Modules.Aurora:Finish(result == "Missed" and "No luck" or "Got it")
-        end
-    end)
+    local remote = Game:Remote("RE", Game.TimedEvents.REMOTE)
+    if remote then
+        Root:Connect(remote.OnClientEvent, function(id, _, _, result)
+            if id == AURORA.Id and result ~= nil then
+                Modules.Aurora:Finish(result == "Missed" and "No luck" or "Got it")
+            end
+        end)
+    end
 end
 
 local CANDY = {
@@ -7355,7 +7894,7 @@ function Modules.CandyShop:Buy()
         return
     end
     local answer = Modules.Machines:TravelTo(Game.CandyShop.GYM_NAME)
-        and Game.Net:Invoke(Game.CandyShop.REMOTE, offer.Id)
+        and Game:Remote("RF", Game.CandyShop.REMOTE):InvokeServer(offer.Id)
     local reason = type(answer) == "table" and answer.Reason
     if type(answer) == "table" and answer.Ok then
         self.Status = offer.Name
@@ -7409,6 +7948,7 @@ local KEYWORDS = {
     ["Hide Pop-ups"] = "numbers, notifications, effects, lag, anti lag",
     ["Show Clan Tag"] = "clan name, hide clan, overhead",
     ["Skip Rebirth Animation"] = "cutscene, faster rebirth, no animation",
+    ["Block Rebirths"] = "stop rebirth, no rebirth, disable rebirth, prevent, accident",
     ["Remove Ads"] = "advertisement, limited stock, bundle, podium, billboard, update sign",
     ["Mute Sounds"] = "music, audio, volume, silent, quiet, noise",
     ["Automation"] = "training, train, workout, lift, gym, auto farm",
@@ -7431,16 +7971,18 @@ local KEYWORDS = {
     ["Buy Upgrades"] = "auto buy, auto upgrade, shop, purchase",
     ["Ultimates"] = "abilities, skills, perks",
     ["Buy Ultimates"] = "auto buy, auto ultimate, shop, purchase",
-    ["Fast Farming"] = "farm, auto farm, grind, afk, packs",
+    ["Fast Farming (Packs)"] = "farm, auto farm, grind, afk, packs",
     ["Rebirths"] = "rebirth, prestige, reset",
     ["Your Rebirth Packs"] = "pets, tribal overlord, rebirth pets",
     ["Stop at Rebirths"] = "target, goal, limit, maximum",
-    ["Auto Rebirth"] = "fast rebirth, quick rebirth, rebirth farm, prestige, auto farm",
+    ["Auto Rebirth"] = "automatic rebirth, normal rebirth, prestige, auto farm",
+    ["Fast Rebirth"] = "auto rebirth, quick rebirth, rebirth farm, rebirth packs, prestige, auto farm",
     ["Strength"] = "power, muscle, damage",
     ["Pet Rep Speed"] = "swift samurai, boost",
-    ["Reps per Second"] = "rps, speed, fast rep, limit, lag",
+    ["Rep Speed"] = "reps per second, rps, speed, fast rep, limit, lag",
     ["Best Pets"] = "equip best, auto equip, swift samurai, packs",
     ["Fast Strength"] = "strength farm, fast rep, auto farm, auto lift, grind",
+    ["Equip Best Pets"] = "strongest pets, strength pets, rep speed, swift samurai, packs",
     ["Killing"] = "combat, fight, kill, pvp, attack",
     ["Auto Kill"] = "autokill, kill all, kill everyone, kill farm, auto punch, pvp, target kill",
     ["Fighting"] = "current target, enemy, victim",
@@ -7634,6 +8176,9 @@ Modules.Protection:StartAntiAfk()
 Root:Add(function()
     Modules.Farming:DropMachinePets()
 end)
+Root:Loop("Boost Changes", 0.25, function()
+    Modules.Tracker:WatchBoosts()
+end)
 Root:Loop("Machine Pets", 0.5, function()
     Modules.Farming:WatchMachine()
 end)
@@ -7669,7 +8214,7 @@ local TAB_LIST = {
         Color = COLORS.Orange,
     },
     {
-        Title = "Fast Farming",
+        Title = "Fast Farming (Packs)",
         Icon = "zap",
         Color = COLORS.Yellow,
     },
@@ -7733,6 +8278,16 @@ for _, tab in TAB_LIST do
     })
 end
 
+if Game.IsLimited then
+    Window:Notify({
+        Title = "Silence",
+        Text = "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.",
+        Icon = "triangle-alert",
+        Color = COLORS.Orange,
+        Duration = 12,
+    })
+end
+
 local shownTexts = {}
 local function show(label, text)
     if shownTexts[label] ~= text then
@@ -7791,8 +8346,21 @@ do
     })
     local ProblemLabel = StatusSection:Label({
         Title = "Last Problem",
+        Description = "Click to copy it, then report it on Discord.",
         Icon = "triangle-alert",
         Color = COLORS.Red,
+        Callback = function()
+            if not Modules.Errors.Last then
+                return
+            end
+            local copied = pcall(setclipboard or toclipboard, Modules.Errors:Describe())
+            Window:Notify({
+                Title = "Last Problem",
+                Text = copied and "Copied. Please report it on Discord." or Modules.Errors:Describe(),
+                Icon = "triangle-alert",
+                Color = COLORS.Red,
+            })
+        end,
     })
 
     local StatsSection = Tabs.Stats:Section({
@@ -7843,6 +8411,16 @@ do
         end,
     })
 
+    local function showStats()
+        for _, stat in Modules.Tracker.Stats do
+            show(stat.Label, Modules.Tracker:Describe(stat))
+        end
+    end
+    Root:Connect(Services.RunService.Heartbeat, function()
+        if Modules.Tracker.FullNumbers and Window.Selected == Tabs.Stats and not Window.Minimized then
+            showStats()
+        end
+    end)
     Root:Loop("Start Page", 0.5, function()
         local waiting = Modules.Control:Waiting()
         show(RunningLabel, Modules.Control.Current and Modules.Control.Current.Name or "Nothing")
@@ -7853,8 +8431,8 @@ do
         if Modules.Farming.StrengthJob.Enabled then
             show(PingLabel, `{math.round(Modules.Reps:Ping())} ms`)
         end
+        showStats()
         for _, stat in Modules.Tracker.Stats do
-            show(stat.Label, Modules.Tracker:Describe(stat))
             local pace = Modules.Tracker.ShowPace and Modules.Tracker:Pace(stat)
             stat.PaceLabel:SetVisible(pace ~= nil and pace ~= false)
             if pace then
@@ -7960,6 +8538,15 @@ do
         })
         followOption(AnimationSwitch, "SkipRebirth", false)
     end
+    WorldSection:Switch({
+        Title = "Block Rebirths",
+        Icon = "ban",
+        Color = COLORS.Red,
+        Save = true,
+        Callback = function(blocked)
+            Modules.Farming:SetRebirthsBlocked(blocked)
+        end,
+    })
 
     local AdsSwitch = WorldSection:Switch({
         Title = "Remove Ads",
@@ -8033,6 +8620,27 @@ do
 end
 
 do
+    local RebirthSection = Tabs.Automation:Section({
+        Title = "Rebirths",
+    })
+    RebirthSection:Textbox({
+        Title = "Stop at Rebirths",
+        Icon = "target",
+        Color = COLORS.Red,
+        Placeholder = "Never",
+        Callback = function(text)
+            setAmount(Modules.Farming, "AutoTarget", text)
+        end,
+    })
+    Modules.Farming.AutoRebirthSwitch = RebirthSection:Switch({
+        Title = "Auto Rebirth",
+        Icon = "refresh-cw",
+        Color = COLORS.Green,
+        Callback = function(enabled)
+            Modules.Farming:SetAutoRebirth(enabled)
+        end,
+    })
+
     local MachineSection = Tabs.Automation:Section({
         Title = "Machines",
     })
@@ -8220,6 +8828,9 @@ function Modules.Farming:SetJob(job, enabled)
         self:ForgetStation()
     end
     Modules.Control:SetEnabled(job, enabled)
+    if enabled then
+        Modules.Tracker:RestartPace()
+    end
     if enabled and job == self.StrengthJob then
         self:FindStation()
     end
@@ -8229,7 +8840,7 @@ function Modules.Farming:SetJob(job, enabled)
 end
 
 do
-    local RebirthSection = Tabs["Fast Farming"]:Section({
+    local RebirthSection = Tabs["Fast Farming (Packs)"]:Section({
         Title = "Rebirths",
         Description = "You need ROBUX Packs, fast Rebirth switches between Rebirth and Rep Packs",
     })
@@ -8248,7 +8859,7 @@ do
         end,
     })
     Modules.Farming.RebirthSwitch = RebirthSection:Switch({
-        Title = "Auto Rebirth",
+        Title = "Fast Rebirth",
         Icon = "refresh-cw",
         Color = COLORS.Green,
         Callback = function(enabled)
@@ -8256,7 +8867,7 @@ do
         end,
     })
 
-    local FarmingSection = Tabs["Fast Farming"]:Section({
+    local FarmingSection = Tabs["Fast Farming (Packs)"]:Section({
         Title = "Strength",
         Description = "You also need ROBUX Packs, minimum 100% Rep Speed in total",
     })
@@ -8266,21 +8877,21 @@ do
         Color = COLORS.Cyan,
     })
     FarmingSection:Slider({
-        Title = "Reps per Second",
-        Description = "Recommended: 325",
+        Title = "Rep Speed",
+        Description = "Recommended: 295 - 305",
         Icon = "gauge",
         Color = COLORS.Purple,
-        Min = 0,
-        Max = 500,
+        Min = 10,
+        Max = 350,
         Step = 10,
         Fine = {
-            Min = 320,
-            Max = 330,
+            Min = 295,
+            Max = 305,
             Step = 1,
         },
-        Default = Modules.Reps.Rate,
+        Default = Modules.Reps.Rate / Modules.Reps.PerStep,
         Callback = function(rate)
-            Modules.Reps.Rate = rate
+            Modules.Reps.Rate = rate * Modules.Reps.PerStep
             Modules.Tracker:RestartPace()
         end,
     })
@@ -8299,6 +8910,13 @@ do
         Color = COLORS.Yellow,
         Callback = function(enabled)
             Modules.Farming:SetJob(Modules.Farming.StrengthJob, enabled)
+        end,
+    })
+    FarmingSection:Button({
+        Title = "Equip Best Pets",
+        Flag = false,
+        Callback = function()
+            Modules.Farming:EquipBest()
         end,
     })
 

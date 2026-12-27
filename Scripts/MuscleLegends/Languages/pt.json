@@ -1,7 +1,7 @@
 {
     "Preferences": "Preferências",
     "Automation": "Automação",
-    "Fast Farming": "Farm Rápido",
+    "Fast Farming (Packs)": "Farm Rápido (Packs)",
     "Killing": "Combate",
     "Quests": "Missões",
     "Rewards": "Recompensas",
@@ -28,6 +28,7 @@
     "Hide Pop-ups": "Ocultar Pop-ups",
     "Show Clan Tag": "Mostrar Tag do Clã",
     "Skip Rebirth Animation": "Pular Animação de Rebirth",
+    "Block Rebirths": "Bloquear Rebirths",
     "Remove Ads": "Remover Anúncios",
     "Hides Limited Stock, bundles and ad boards": "Oculta Estoque Limitado, pacotes e painéis de anúncio",
     "Mute Sounds": "Silenciar Sons",
@@ -63,10 +64,12 @@
     "Auto Rebirth": "Rebirth Auto",
     "You also need ROBUX Packs, minimum 100% Rep Speed in total": "Você também precisa de ROBUX Packs, mínimo de 100% de Velocidade de Reps no total",
     "Pet Rep Speed": "Velocidade de Reps dos Pets",
-    "Reps per Second": "Reps por Segundo",
-    "Recommended: 325": "Recomendado: 325",
+    "Rep Speed": "Velocidade de Reps",
+    "Recommended: 295 - 305": "Recomendado: 295 - 305",
     "Best Pets": "Melhores Pets",
+    "Fast Rebirth": "Rebirth Rápido",
     "Fast Strength": "Strength Rápido",
+    "Equip Best Pets": "Equipar Melhores Pets",
     "Protection": "Proteção",
     "No Knockback": "Sem Knockback",
     "Lock Position": "Travar Posição",
@@ -560,5 +563,8 @@
     "auto load, autoload, automatic": "carregamento auto, automático",
     "record, recorder, replay, repeat, loop": "gravar, gravador, reproduzir, repetir, loop",
     "Name": "Nome",
-    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Só funciona em POUCOS executors! Madium funciona, mas o Delta, por exemplo, não"
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Só funciona em POUCOS executors! Madium funciona, mas o Delta, por exemplo, não",
+    "Click to copy it, then report it on Discord.": "Toque para copiar e depois reporte no Discord.",
+    "Copied. Please report it on Discord.": "Copiado. Por favor, reporte no Discord.",
+    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "Seu executor não consegue usar algumas funções: bosses, encantamentos, maestria de academias, upgrades e lojas de eventos."
 }

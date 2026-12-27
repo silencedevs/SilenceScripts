@@ -626,7 +626,8 @@ function Library:_findIcon(name)
         if ok then self.Icons[name] = image end
     end
     if not self.Icons[name] and not packLoaded then self:LoadIcons() end
-    return self.Icons[name]
+    -- The pack has no Discord logo, so a chat bubble stands in where images cannot be loaded.
+    return self.Icons[name] or name == "discord" and self.Icons["message-circle"] or nil
 end
 
 -- Accepts "heart-pulse", "lucide:heart-pulse", "HeartPulse", an asset id or a content URL.
@@ -1209,15 +1210,28 @@ end
 
 function Window:_scale() return self.Zoom.Scale end
 
-function Window:_drag(handle, begin, move, finish)
+-- With sideways, a finger first has to move sideways or tap: moving up or down scrolls the page instead.
+function Window:_drag(handle, begin, move, finish, sideways)
     self:_connect(handle.InputBegan, function(input)
         if not isPress(input) or self.ActiveInput then return end
         local start = input.Position
-        if begin(input) == false then return end
+        local undecided = sideways and input.UserInputType == Enum.UserInputType.Touch
+        local ignored = false
+        if not undecided and begin(input) == false then return end
         self.ActiveInput = input
         local moving = UserInputService.InputChanged:Connect(function(changed)
+            if ignored or self.Destroyed then return end
             if changed == input or (input.UserInputType == Enum.UserInputType.MouseButton1 and changed.UserInputType == Enum.UserInputType.MouseMovement) then
-                move(changed.Position - start, changed)
+                local delta = changed.Position - start
+                if undecided then
+                    if math.max(math.abs(delta.X), math.abs(delta.Y)) < 8 then return end
+                    undecided = false
+                    ignored = math.abs(delta.Y) >= math.abs(delta.X)
+                    if ignored then return end
+                    start, delta = changed.Position, Vector3.zero
+                    begin(changed)
+                end
+                move(delta, changed)
             end
         end)
         local ending
@@ -1226,7 +1240,9 @@ function Window:_drag(handle, begin, move, finish)
             moving:Disconnect()
             ending:Disconnect()
             self.ActiveInput = nil
-            if finish and not self.Destroyed then finish() end
+            if ignored or self.Destroyed then return end
+            if undecided then begin(input) end
+            if finish then finish() end
         end)
         table.insert(self.Connections, moving)
         table.insert(self.Connections, ending)
@@ -2690,25 +2706,30 @@ function Section:Button(options)
 end
 
 -- The value may use all the space the title leaves free, but always keeps enough to stay readable.
-function Section:_share(row, value, right)
+function Section:_share(row, value, right, inLine)
     local title = row.Label
     title.Size = UDim2.new(1, -row.Left - right - 106, title.Size.Y.Scale, title.Size.Y.Offset)
     create("UISizeConstraint", {MinSize = Vector2.new(90, 0)}, value)
     local function fit()
-        value.Size = UDim2.new(1, -row.Left - math.ceil(textWidth(title.Text, 16)) - 16 - right, 1, 0)
+        local height = inLine and title.Size.Y or UDim.new(1, 0)
+        value.Size = UDim2.new(1, -row.Left - math.ceil(textWidth(title.Text, 16)) - 16 - right, height.Scale, height.Offset)
     end
     self.Window:_connect(title:GetPropertyChangedSignal("Text"), fit)
     task.spawn(fit)
 end
 
+-- With a Callback the label can be clicked.
 function Section:Label(options)
     options = type(options) == "string" and {Title = options} or options
-    local row = self:_row({Title = options.Title, Icon = options.Icon, Color = options.Color, Image = options.Image})
+    local row = self:_row({
+        Title = options.Title, Description = options.Description, Icon = options.Icon, Color = options.Color, Image = options.Image,
+    }, nil, options.Callback ~= nil)
+    if options.Callback then self.Window:_connect(row.Frame.Activated, function() fire(options.Callback) end) end
     local value = self.Window:_text({
         Text = tostring(options.Value or ""), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16,
-        AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 0), Size = UDim2.new(0.5, -20, 1, 0),
+        AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, options.Description and 7 or 0), Size = UDim2.new(0.5, -20, 1, 0),
     }, "Secondary", row.Frame)
-    self:_share(row, value, 20)
+    self:_share(row, value, 20, options.Description ~= nil)
     local function setVisible(visible)
         if row.Hidden == not visible then return end
         row.Hidden = not visible
@@ -2808,7 +2829,7 @@ function Section:Switch(options)
         if moved then commit(shown) else commit(not element.Value) end
         -- A quick tap still shows the lens: grow, slide, shrink.
         task.delay(math.max(0, 0.16 - (os.clock() - began)), thumb.up)
-    end)
+    end, true)
     return self:_register(options, element, "Switch")
 end
 
@@ -2944,7 +2965,7 @@ function Section:Slider(options)
         travel:To(toRatio(element.Value), 0.3, 1)
         thumb.up()
         if element.Value ~= before then window:_record(element) end
-    end)
+    end, true)
     return self:_register(options, element, "Slider")
 end
 

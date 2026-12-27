@@ -1,6 +1,6 @@
 {
     "Preferences": "Mga Preference",
-    "Fast Farming": "Mabilis na Farming",
+    "Fast Farming (Packs)": "Mabilis na Farming (Packs)",
     "Killing": "Pumatay",
     "Bosses": "Mga Boss",
     "Quests": "Mga Quest",
@@ -27,6 +27,7 @@
     "Hide Pop-ups": "Itago ang Pop-ups",
     "Show Clan Tag": "Ipakita ang Clan Tag",
     "Skip Rebirth Animation": "Laktawan ang Rebirth Animation",
+    "Block Rebirths": "I-block ang Rebirths",
     "Remove Ads": "Alisin ang Ads",
     "Hides Limited Stock, bundles and ad boards": "Itago ang Limited Stock, bundles at ad boards",
     "Mute Sounds": "I-mute ang Tunog",
@@ -50,10 +51,12 @@
     "Stop at Rebirths": "Huminto sa Rebirths",
     "Never": "Huwag kailanman",
     "You also need ROBUX Packs, minimum 100% Rep Speed in total": "Kailangan mo rin ng ROBUX Packs, pinakamababang 100% Rep Speed sa kabuuan",
-    "Reps per Second": "Reps kada Segundo",
-    "Recommended: 325": "Inirerekomenda: 325",
+    "Rep Speed": "Bilis ng Rep",
+    "Recommended: 295 - 305": "Inirerekomenda: 295 - 305",
     "Best Pets": "Pinakamagagandang Pets",
+    "Fast Rebirth": "Mabilis na Rebirth",
     "Fast Strength": "Mabilis na Strength",
+    "Equip Best Pets": "I-equip ang Best Pets",
     "Protection": "Proteksyon",
     "No Knockback": "Walang Knockback",
     "Lock Position": "I-lock ang Posisyon",
@@ -401,5 +404,8 @@
     "color, colour, transparent": "kulay, transparent",
     "clock, am pm, 24h, 12h": "orasan, am pm, 24h, 12h",
     "Name": "Pangalan",
-    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Gumagana lang ito sa IILANG executor! Gumagana sa Madium, pero hindi sa Delta, halimbawa"
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Gumagana lang ito sa IILANG executor! Gumagana sa Madium, pero hindi sa Delta, halimbawa",
+    "Click to copy it, then report it on Discord.": "Pindutin para kopyahin, tapos i-report sa Discord.",
+    "Copied. Please report it on Discord.": "Nakopya na. Paki-report ito sa Discord.",
+    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "Hindi magamit ng executor mo ang ilang feature: mga boss, enchant, gym mastery, upgrade at event shop."
 }

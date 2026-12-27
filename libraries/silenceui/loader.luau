@@ -13,7 +13,7 @@ local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/
 -- name = {revision, size in bytes}
 local FILES = {
     -- files:start
-    ["silenceui.luau"] = {"e14213e924", 199894},
+    ["silenceui.luau"] = {"ae711b5b63", 201278},
     ["icons.luau"] = {"72d682f2a7", 92287},
     ["assets/brand-discord.png"] = {"fc7c8a0369", 1222},
     ["assets/brand-github.png"] = {"fa29921715", 1465},
@@ -32,12 +32,18 @@ local HttpService = game:GetService("HttpService")
 
 local canCache = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
     and type(isfolder) == "function" and type(makefolder) == "function"
+if canCache then
+    canCache = pcall(function()
+        for _, folder in ipairs({"SilenceUI", "SilenceUI/assets"}) do
+            if not isfolder(folder) then makefolder(folder) end
+        end
+        writefile("SilenceUI/test.txt", "ok")
+        assert(readfile("SilenceUI/test.txt") == "ok")
+    end)
+end
+-- Without working files everything is loaded from the web on every start.
 if not canCache then
     return loadstring(game:HttpGet(ROOT .. "silenceui.luau"), "=SilenceUI")()
-end
-
-for _, folder in ipairs({"SilenceUI", "SilenceUI/assets"}) do
-    if not isfolder(folder) then makefolder(folder) end
 end
 
 local RECORD = "SilenceUI/versions.json"

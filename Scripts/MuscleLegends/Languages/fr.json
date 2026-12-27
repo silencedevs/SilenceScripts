@@ -1,7 +1,7 @@
 {
     "Preferences": "Préférences",
     "Automation": "Automatisation",
-    "Fast Farming": "Farm rapide",
+    "Fast Farming (Packs)": "Farm rapide (Packs)",
     "Killing": "Combat",
     "Bosses": "Boss",
     "Quests": "Quêtes",
@@ -30,6 +30,7 @@
     "Hide Pop-ups": "Cacher les pop-ups",
     "Show Clan Tag": "Afficher le tag de clan",
     "Skip Rebirth Animation": "Passer l'animation de Rebirth",
+    "Block Rebirths": "Bloquer les Rebirths",
     "Remove Ads": "Supprimer les pubs",
     "Hides Limited Stock, bundles and ad boards": "Cache le stock limité, les packs et les panneaux pub",
     "Mute Sounds": "Couper les sons",
@@ -64,10 +65,12 @@
     "Auto Rebirth": "Rebirth auto",
     "You also need ROBUX Packs, minimum 100% Rep Speed in total": "Il faut aussi des ROBUX Packs, minimum 100% de vitesse de reps au total",
     "Pet Rep Speed": "Vitesse de reps des pets",
-    "Reps per Second": "Reps par seconde",
-    "Recommended: 325": "Recommandé : 325",
+    "Rep Speed": "Vitesse de reps",
+    "Recommended: 295 - 305": "Recommandé : 295 - 305",
     "Best Pets": "Meilleurs pets",
+    "Fast Rebirth": "Rebirth rapide",
     "Fast Strength": "Strength rapide",
+    "Equip Best Pets": "Équiper les meilleurs pets",
     "No Knockback": "Pas de recul",
     "Lock Position": "Verrouiller la position",
     "Walk on Water": "Marcher sur l'eau",
@@ -555,5 +558,8 @@
     "auto load, autoload, automatic": "chargement auto, automatique",
     "record, recorder, replay, repeat, loop": "enregistrer, enregistreur, rejouer, répéter, boucle",
     "Name": "Nom",
-    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Ça ne marche que sur PEU d'executors ! Madium marche, mais pas Delta par exemple"
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Ça ne marche que sur PEU d'executors ! Madium marche, mais pas Delta par exemple",
+    "Click to copy it, then report it on Discord.": "Appuie pour le copier, puis signale-le sur Discord.",
+    "Copied. Please report it on Discord.": "Copié. Merci de le signaler sur Discord.",
+    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "Ton exécuteur ne peut pas utiliser certaines fonctions : boss, enchantements, maîtrise des gyms, améliorations et boutiques d'événement."
 }
