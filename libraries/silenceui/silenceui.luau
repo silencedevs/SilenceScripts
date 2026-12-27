@@ -518,12 +518,19 @@ end
 function Window:_resolveLanguage(language)
     if language ~= "Auto" then return string.lower(language) end
     -- Many languages can be chosen for experiences while Roblox's own menus stay English. Only the
-    -- player's LocaleId knows about those, so it is asked first.
-    local ok, locale = pcall(function() return Players.LocalPlayer.LocaleId end)
-    if not ok or type(locale) ~= "string" or locale == "" then
-        ok, locale = pcall(function() return LocalizationService.RobloxLocaleId end)
+    -- player's LocaleId knows about those, so it is asked first. It can also say English while Roblox
+    -- itself is set to another language, which then counts.
+    local locale = "en"
+    for _, read in ipairs({
+        function() return Players.LocalPlayer.LocaleId end,
+        function() return LocalizationService.RobloxLocaleId end,
+    }) do
+        local ok, found = pcall(read)
+        if ok and type(found) == "string" and found ~= "" and not string.match(string.lower(found), "^en") then
+            locale = found
+            break
+        end
     end
-    if not ok then return "en" end
     if string.match(string.lower(locale), "^en") then
         local read, device = pcall(function() return LocalizationService.SystemLocaleId end)
         device = read and string.match(string.lower(device), "^%a+")
