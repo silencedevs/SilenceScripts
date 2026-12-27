@@ -62,7 +62,7 @@ texts = loaded and texts or {}
 
 environment.SilencePrompt = Library:CreateKeyPrompt({
     Title = "Silence",
-    Description = "Enter your key to use Silence.",
+    Description = "Enter the key to use Silence.",
     Logo = ROOT .. (IS_CHRISTMAS and "assets/silence-logo-christmas.png" or "assets/silence-logo-square.png"),
     Accent = Color3.fromHex("E5242A"),
     Greetings = texts.Greetings,

@@ -1582,12 +1582,12 @@ local Greetings = {
 
 local Translations = {
     de = {
-        ["Enter your key to use Silence."] = "Gib deinen Key ein, um Silence zu nutzen.",
+        ["Enter the key to use Silence."] = "Gib den Key ein, um Silence zu nutzen.",
         ["Execute Silence"] = "Silence starten",
         ["Made with ♥ by the Silence Team"] = "Mit ♥ gemacht vom Silence Team",
     },
     es = {
-        ["Enter your key to use Silence."] = "Introduce tu key para usar Silence.",
+        ["Enter the key to use Silence."] = "Introduce la key para usar Silence.",
         ["Execute Silence"] = "Iniciar Silence",
         ["Get Key"] = "Obtener key",
         ["Made with ♥ by the Silence Team"] = "Hecho con ♥ por el Silence Team",
@@ -1600,7 +1600,7 @@ local Translations = {
         ["now"] = "ahora",
     },
     fr = {
-        ["Enter your key to use Silence."] = "Saisis ta clé pour utiliser Silence.",
+        ["Enter the key to use Silence."] = "Saisis la clé pour utiliser Silence.",
         ["Execute Silence"] = "Lancer Silence",
         ["Get Key"] = "Obtenir la clé",
         ["Key"] = "Clé",
@@ -1614,7 +1614,7 @@ local Translations = {
         ["now"] = "maintenant",
     },
     pt = {
-        ["Enter your key to use Silence."] = "Digite sua key para usar o Silence.",
+        ["Enter the key to use Silence."] = "Digite a key para usar o Silence.",
         ["Execute Silence"] = "Iniciar Silence",
         ["Get Key"] = "Obter key",
         ["Made with ♥ by the Silence Team"] = "Feito com ♥ pelo Silence Team",
@@ -1627,7 +1627,7 @@ local Translations = {
         ["now"] = "agora",
     },
     it = {
-        ["Enter your key to use Silence."] = "Inserisci la tua key per usare Silence.",
+        ["Enter the key to use Silence."] = "Inserisci la key per usare Silence.",
         ["Execute Silence"] = "Avvia Silence",
         ["Get Key"] = "Ottieni key",
         ["Made with ♥ by the Silence Team"] = "Fatto con ♥ dal Silence Team",
@@ -1640,7 +1640,7 @@ local Translations = {
         ["now"] = "ora",
     },
     pl = {
-        ["Enter your key to use Silence."] = "Wpisz swój klucz, aby używać Silence.",
+        ["Enter the key to use Silence."] = "Wpisz klucz, aby używać Silence.",
         ["Execute Silence"] = "Uruchom Silence",
         ["Get Key"] = "Zdobądź klucz",
         ["Key"] = "Klucz",
@@ -1654,7 +1654,7 @@ local Translations = {
         ["now"] = "teraz",
     },
     ru = {
-        ["Enter your key to use Silence."] = "Введи ключ, чтобы использовать Silence.",
+        ["Enter the key to use Silence."] = "Введи ключ, чтобы использовать Silence.",
         ["Execute Silence"] = "Запустить Silence",
         ["Get Key"] = "Получить ключ",
         ["Key"] = "Ключ",
@@ -1668,7 +1668,7 @@ local Translations = {
         ["now"] = "сейчас",
     },
     tr = {
-        ["Enter your key to use Silence."] = "Silence'ı kullanmak için anahtarını gir.",
+        ["Enter the key to use Silence."] = "Silence'ı kullanmak için anahtarı gir.",
         ["Execute Silence"] = "Silence'ı başlat",
         ["Get Key"] = "Anahtar al",
         ["Key"] = "Anahtar",
@@ -1682,7 +1682,7 @@ local Translations = {
         ["now"] = "şimdi",
     },
     id = {
-        ["Enter your key to use Silence."] = "Masukkan key untuk memakai Silence.",
+        ["Enter the key to use Silence."] = "Masukkan key untuk memakai Silence.",
         ["Execute Silence"] = "Jalankan Silence",
         ["Get Key"] = "Dapatkan key",
         ["Made with ♥ by the Silence Team"] = "Dibuat dengan ♥ oleh Silence Team",
@@ -1695,7 +1695,7 @@ local Translations = {
         ["now"] = "kini",
     },
     vi = {
-        ["Enter your key to use Silence."] = "Nhập key để sử dụng Silence.",
+        ["Enter the key to use Silence."] = "Nhập key để sử dụng Silence.",
         ["Execute Silence"] = "Khởi chạy Silence",
         ["Get Key"] = "Lấy key",
         ["Made with ♥ by the Silence Team"] = "Được làm với ♥ bởi Silence Team",
@@ -1708,7 +1708,7 @@ local Translations = {
         ["now"] = "vừa xong",
     },
     th = {
-        ["Enter your key to use Silence."] = "ใส่คีย์ของคุณเพื่อใช้ Silence",
+        ["Enter the key to use Silence."] = "ใส่คีย์เพื่อใช้ Silence",
         ["Execute Silence"] = "เริ่ม Silence",
         ["Get Key"] = "รับคีย์",
         ["Key"] = "คีย์",
@@ -1722,7 +1722,7 @@ local Translations = {
         ["now"] = "ตอนนี้",
     },
     fil = {
-        ["Enter your key to use Silence."] = "Ilagay ang key mo para magamit ang Silence.",
+        ["Enter the key to use Silence."] = "Ilagay ang key para magamit ang Silence.",
         ["Execute Silence"] = "Simulan ang Silence",
         ["Get Key"] = "Kumuha ng key",
         ["Made with ♥ by the Silence Team"] = "Ginawa nang may ♥ ng Silence Team",
@@ -1735,7 +1735,7 @@ local Translations = {
         ["now"] = "ngayon",
     },
     ja = {
-        ["Enter your key to use Silence."] = "Silenceを使うにはキーを入力してください。",
+        ["Enter the key to use Silence."] = "Silenceを使うにはキーを入力してください。",
         ["Execute Silence"] = "Silenceを起動",
         ["Get Key"] = "キーを入手",
         ["Key"] = "キー",
@@ -1749,7 +1749,7 @@ local Translations = {
         ["now"] = "今",
     },
     ko = {
-        ["Enter your key to use Silence."] = "Silence를 사용하려면 키를 입력하세요.",
+        ["Enter the key to use Silence."] = "Silence를 사용하려면 키를 입력하세요.",
         ["Execute Silence"] = "Silence 실행",
         ["Get Key"] = "키 받기",
         ["Key"] = "키",
@@ -1763,7 +1763,7 @@ local Translations = {
         ["now"] = "지금",
     },
     zh = {
-        ["Enter your key to use Silence."] = "输入密钥即可使用 Silence。",
+        ["Enter the key to use Silence."] = "输入密钥即可使用 Silence。",
         ["Execute Silence"] = "启动 Silence",
         ["Get Key"] = "获取密钥",
         ["Key"] = "密钥",
@@ -1777,7 +1777,7 @@ local Translations = {
         ["now"] = "现在",
     },
     ["zh-tw"] = {
-        ["Enter your key to use Silence."] = "輸入金鑰即可使用 Silence。",
+        ["Enter the key to use Silence."] = "輸入金鑰即可使用 Silence。",
         ["Execute Silence"] = "啟動 Silence",
         ["Get Key"] = "取得金鑰",
         ["Key"] = "金鑰",
@@ -1791,7 +1791,7 @@ local Translations = {
         ["now"] = "現在",
     },
     ar = {
-        ["Enter your key to use Silence."] = "أدخل المفتاح لاستخدام Silence.",
+        ["Enter the key to use Silence."] = "أدخل المفتاح لاستخدام Silence.",
         ["Execute Silence"] = "تشغيل Silence",
         ["Get Key"] = "احصل على المفتاح",
         ["Key"] = "المفتاح",
@@ -1805,7 +1805,7 @@ local Translations = {
         ["now"] = "الآن",
     },
     nl = {
-        ["Enter your key to use Silence."] = "Voer je key in om Silence te gebruiken.",
+        ["Enter the key to use Silence."] = "Voer de key in om Silence te gebruiken.",
         ["Execute Silence"] = "Silence starten",
         ["Get Key"] = "Key ophalen",
         ["Made with ♥ by the Silence Team"] = "Gemaakt met ♥ door het Silence Team",
@@ -1818,7 +1818,7 @@ local Translations = {
         ["now"] = "nu",
     },
     sv = {
-        ["Enter your key to use Silence."] = "Ange din nyckel för att använda Silence.",
+        ["Enter the key to use Silence."] = "Ange nyckeln för att använda Silence.",
         ["Execute Silence"] = "Starta Silence",
         ["Get Key"] = "Hämta nyckel",
         ["Key"] = "Nyckel",
@@ -1832,7 +1832,7 @@ local Translations = {
         ["now"] = "nu",
     },
     da = {
-        ["Enter your key to use Silence."] = "Indtast din nøgle for at bruge Silence.",
+        ["Enter the key to use Silence."] = "Indtast nøglen for at bruge Silence.",
         ["Execute Silence"] = "Start Silence",
         ["Get Key"] = "Hent nøgle",
         ["Key"] = "Nøgle",
@@ -1846,7 +1846,7 @@ local Translations = {
         ["now"] = "nu",
     },
     nb = {
-        ["Enter your key to use Silence."] = "Skriv inn nøkkelen for å bruke Silence.",
+        ["Enter the key to use Silence."] = "Skriv inn nøkkelen for å bruke Silence.",
         ["Execute Silence"] = "Start Silence",
         ["Get Key"] = "Hent nøkkel",
         ["Key"] = "Nøkkel",
@@ -1860,7 +1860,7 @@ local Translations = {
         ["now"] = "nå",
     },
     fi = {
-        ["Enter your key to use Silence."] = "Anna avain, jotta voit käyttää Silencea.",
+        ["Enter the key to use Silence."] = "Anna avain, jotta voit käyttää Silencea.",
         ["Execute Silence"] = "Käynnistä Silence",
         ["Get Key"] = "Hanki avain",
         ["Key"] = "Avain",
@@ -1874,7 +1874,7 @@ local Translations = {
         ["now"] = "nyt",
     },
     et = {
-        ["Enter your key to use Silence."] = "Silence'i kasutamiseks sisesta võti.",
+        ["Enter the key to use Silence."] = "Silence'i kasutamiseks sisesta võti.",
         ["Execute Silence"] = "Käivita Silence",
         ["Get Key"] = "Hangi võti",
         ["Key"] = "Võti",
@@ -1888,7 +1888,7 @@ local Translations = {
         ["now"] = "nüüd",
     },
     lv = {
-        ["Enter your key to use Silence."] = "Ievadi atslēgu, lai lietotu Silence.",
+        ["Enter the key to use Silence."] = "Ievadi atslēgu, lai lietotu Silence.",
         ["Execute Silence"] = "Palaist Silence",
         ["Get Key"] = "Iegūt atslēgu",
         ["Key"] = "Atslēga",
@@ -1902,7 +1902,7 @@ local Translations = {
         ["now"] = "tagad",
     },
     lt = {
-        ["Enter your key to use Silence."] = "Įvesk raktą, kad galėtum naudoti Silence.",
+        ["Enter the key to use Silence."] = "Įvesk raktą, kad galėtum naudoti Silence.",
         ["Execute Silence"] = "Paleisti Silence",
         ["Get Key"] = "Gauti raktą",
         ["Key"] = "Raktas",
@@ -1916,7 +1916,7 @@ local Translations = {
         ["now"] = "dabar",
     },
     cs = {
-        ["Enter your key to use Silence."] = "Zadej klíč a používej Silence.",
+        ["Enter the key to use Silence."] = "Zadej klíč a používej Silence.",
         ["Execute Silence"] = "Spustit Silence",
         ["Get Key"] = "Získat klíč",
         ["Key"] = "Klíč",
@@ -1930,7 +1930,7 @@ local Translations = {
         ["now"] = "teď",
     },
     sk = {
-        ["Enter your key to use Silence."] = "Zadaj kľúč a používaj Silence.",
+        ["Enter the key to use Silence."] = "Zadaj kľúč a používaj Silence.",
         ["Execute Silence"] = "Spustiť Silence",
         ["Get Key"] = "Získať kľúč",
         ["Key"] = "Kľúč",
@@ -1944,7 +1944,7 @@ local Translations = {
         ["now"] = "teraz",
     },
     hu = {
-        ["Enter your key to use Silence."] = "Add meg a kulcsot a Silence használatához.",
+        ["Enter the key to use Silence."] = "Add meg a kulcsot a Silence használatához.",
         ["Execute Silence"] = "Silence indítása",
         ["Get Key"] = "Kulcs szerzése",
         ["Key"] = "Kulcs",
@@ -1958,7 +1958,7 @@ local Translations = {
         ["now"] = "most",
     },
     ro = {
-        ["Enter your key to use Silence."] = "Introdu cheia pentru a folosi Silence.",
+        ["Enter the key to use Silence."] = "Introdu cheia pentru a folosi Silence.",
         ["Execute Silence"] = "Pornește Silence",
         ["Get Key"] = "Obține cheia",
         ["Key"] = "Cheie",
@@ -1972,7 +1972,7 @@ local Translations = {
         ["now"] = "acum",
     },
     uk = {
-        ["Enter your key to use Silence."] = "Введи ключ, щоб користуватися Silence.",
+        ["Enter the key to use Silence."] = "Введи ключ, щоб користуватися Silence.",
         ["Execute Silence"] = "Запустити Silence",
         ["Get Key"] = "Отримати ключ",
         ["Key"] = "Ключ",
@@ -1986,7 +1986,7 @@ local Translations = {
         ["now"] = "зараз",
     },
     bg = {
-        ["Enter your key to use Silence."] = "Въведи ключа си, за да използваш Silence.",
+        ["Enter the key to use Silence."] = "Въведи ключа, за да използваш Silence.",
         ["Execute Silence"] = "Стартирай Silence",
         ["Get Key"] = "Вземи ключ",
         ["Key"] = "Ключ",
@@ -2000,7 +2000,7 @@ local Translations = {
         ["now"] = "сега",
     },
     hr = {
-        ["Enter your key to use Silence."] = "Unesi ključ za korištenje Silencea.",
+        ["Enter the key to use Silence."] = "Unesi ključ za korištenje Silencea.",
         ["Execute Silence"] = "Pokreni Silence",
         ["Get Key"] = "Nabavi ključ",
         ["Key"] = "Ključ",
@@ -2014,7 +2014,7 @@ local Translations = {
         ["now"] = "sada",
     },
     bs = {
-        ["Enter your key to use Silence."] = "Unesi ključ za korištenje Silencea.",
+        ["Enter the key to use Silence."] = "Unesi ključ za korištenje Silencea.",
         ["Execute Silence"] = "Pokreni Silence",
         ["Get Key"] = "Nabavi ključ",
         ["Key"] = "Ključ",
@@ -2028,7 +2028,7 @@ local Translations = {
         ["now"] = "sada",
     },
     sr = {
-        ["Enter your key to use Silence."] = "Unesi ključ da koristiš Silence.",
+        ["Enter the key to use Silence."] = "Unesi ključ da koristiš Silence.",
         ["Execute Silence"] = "Pokreni Silence",
         ["Get Key"] = "Nabavi ključ",
         ["Key"] = "Ključ",
@@ -2042,7 +2042,7 @@ local Translations = {
         ["now"] = "sada",
     },
     sl = {
-        ["Enter your key to use Silence."] = "Vnesi ključ za uporabo Silence.",
+        ["Enter the key to use Silence."] = "Vnesi ključ za uporabo Silence.",
         ["Execute Silence"] = "Zaženi Silence",
         ["Get Key"] = "Pridobi ključ",
         ["Key"] = "Ključ",
@@ -2056,7 +2056,7 @@ local Translations = {
         ["now"] = "zdaj",
     },
     sq = {
-        ["Enter your key to use Silence."] = "Vendos çelësin për të përdorur Silence.",
+        ["Enter the key to use Silence."] = "Vendos çelësin për të përdorur Silence.",
         ["Execute Silence"] = "Nis Silence",
         ["Get Key"] = "Merr çelësin",
         ["Key"] = "Çelësi",
@@ -2070,7 +2070,7 @@ local Translations = {
         ["now"] = "tani",
     },
     el = {
-        ["Enter your key to use Silence."] = "Βάλε το κλειδί σου για να μπεις στο Silence.",
+        ["Enter the key to use Silence."] = "Βάλε το κλειδί για να μπεις στο Silence.",
         ["Execute Silence"] = "Εκκίνηση Silence",
         ["Get Key"] = "Πάρε κλειδί",
         ["Key"] = "Κλειδί",
@@ -2084,7 +2084,7 @@ local Translations = {
         ["now"] = "τώρα",
     },
     ms = {
-        ["Enter your key to use Silence."] = "Masukkan kunci untuk guna Silence.",
+        ["Enter the key to use Silence."] = "Masukkan kunci untuk guna Silence.",
         ["Execute Silence"] = "Mulakan Silence",
         ["Get Key"] = "Dapatkan kunci",
         ["Key"] = "Kunci",
@@ -2098,7 +2098,7 @@ local Translations = {
         ["now"] = "kini",
     },
     hi = {
-        ["Enter your key to use Silence."] = "Silence इस्तेमाल करने के लिए अपनी key डालें।",
+        ["Enter the key to use Silence."] = "Silence इस्तेमाल करने के लिए key डालें।",
         ["Execute Silence"] = "Silence शुरू करें",
         ["Get Key"] = "Key पाएँ",
         ["Made with ♥ by the Silence Team"] = "Silence Team ने ♥ से बनाया",
@@ -2111,7 +2111,7 @@ local Translations = {
         ["now"] = "अभी",
     },
     bn = {
-        ["Enter your key to use Silence."] = "Silence ব্যবহার করতে তোমার key দাও।",
+        ["Enter the key to use Silence."] = "Silence ব্যবহার করতে key দাও।",
         ["Execute Silence"] = "Silence চালু করো",
         ["Get Key"] = "Key নাও",
         ["Made with ♥ by the Silence Team"] = "Silence Team ♥ দিয়ে তৈরি করেছে",
@@ -2124,7 +2124,7 @@ local Translations = {
         ["now"] = "এখন",
     },
     si = {
-        ["Enter your key to use Silence."] = "Silence භාවිතයට ඔබේ යතුර ඇතුළත් කරන්න.",
+        ["Enter the key to use Silence."] = "Silence භාවිතයට යතුර ඇතුළත් කරන්න.",
         ["Execute Silence"] = "Silence අරඹන්න",
         ["Get Key"] = "යතුර ලබාගන්න",
         ["Key"] = "යතුර",
@@ -2138,7 +2138,7 @@ local Translations = {
         ["now"] = "දැන්",
     },
     my = {
-        ["Enter your key to use Silence."] = "Silence ကိုသုံးရန် သင့်ကီးကို ထည့်ပါ။",
+        ["Enter the key to use Silence."] = "Silence ကိုသုံးရန် ကီးကို ထည့်ပါ။",
         ["Execute Silence"] = "Silence စတင်ရန်",
         ["Get Key"] = "ကီးရယူရန်",
         ["Key"] = "ကီး",
@@ -2152,7 +2152,7 @@ local Translations = {
         ["now"] = "ယခု",
     },
     km = {
-        ["Enter your key to use Silence."] = "បញ្ចូលសោរបស់អ្នកដើម្បីប្រើ Silence។",
+        ["Enter the key to use Silence."] = "បញ្ចូលសោដើម្បីប្រើ Silence។",
         ["Execute Silence"] = "ចាប់ផ្តើម Silence",
         ["Get Key"] = "យកសោ",
         ["Key"] = "សោ",
@@ -2166,7 +2166,7 @@ local Translations = {
         ["now"] = "ឥឡូវ",
     },
     ka = {
-        ["Enter your key to use Silence."] = "შეიყვანე გასაღები Silence-ის გამოსაყენებლად.",
+        ["Enter the key to use Silence."] = "შეიყვანე გასაღები Silence-ის გამოსაყენებლად.",
         ["Execute Silence"] = "Silence-ის გაშვება",
         ["Get Key"] = "გასაღების მიღება",
         ["Key"] = "გასაღები",
@@ -2180,7 +2180,7 @@ local Translations = {
         ["now"] = "ახლა",
     },
     kk = {
-        ["Enter your key to use Silence."] = "Silence қолдану үшін кілтіңді енгіз.",
+        ["Enter the key to use Silence."] = "Silence қолдану үшін кілтті енгіз.",
         ["Execute Silence"] = "Silence іске қосу",
         ["Get Key"] = "Кілт алу",
         ["Key"] = "Кілт",
@@ -2194,7 +2194,7 @@ local Translations = {
         ["now"] = "қазір",
     },
     sw = {
-        ["Enter your key to use Silence."] = "Weka key yako ili utumie Silence.",
+        ["Enter the key to use Silence."] = "Weka key ili utumie Silence.",
         ["Execute Silence"] = "Washa Silence",
         ["Get Key"] = "Pata Key",
         ["Made with ♥ by the Silence Team"] = "Imetengenezwa kwa ♥ na Silence Team",
