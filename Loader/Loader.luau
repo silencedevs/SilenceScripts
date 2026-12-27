@@ -3,11 +3,47 @@ local KEY_FILE = "Silence/SilenceKey.txt"
 local DISCORD = "https://discord.gg/9eFf93Kg8D"
 local GITHUB = "https://github.com/silencedevs/SilenceScripts"
 local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/"
+local SCRIPTS = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/"
 local IS_CHRISTMAS = os.time() < os.time({year = 2026, month = 12, day = 31, hour = 0})
 
 local environment = type(getgenv) == "function" and getgenv() or _G
 
+local DOWNLOAD_SECONDS = 8
+local SCRIPT_FILE = "Silence/Script" .. game.PlaceId .. ".txt"
+local downloads = {}
+environment.SilenceDownloads = downloads
+
+local function prepare(url)
+    local prepared = {}
+    downloads[url] = prepared
+    task.spawn(function()
+        local ok, source = pcall(function()
+            return game:HttpGet(url)
+        end)
+        prepared.Source = ok and source or nil
+        prepared.Finished = true
+    end)
+end
+
+local function takePrepared(url)
+    local prepared = downloads[url]
+    if not prepared then
+        return nil
+    end
+    local deadline = os.clock() + DOWNLOAD_SECONDS
+    while not prepared.Finished and os.clock() < deadline do
+        task.wait()
+    end
+    downloads[url] = nil
+    return prepared.Source
+end
+
 local function download(url)
+    local prepared = takePrepared(url)
+    local ready = prepared and loadstring(prepared)
+    if ready then
+        return ready
+    end
     local problem
     for attempt = 1, 4 do
         local ok, source = pcall(function()
@@ -45,14 +81,21 @@ local function readKey()
     return ok and key or nil
 end
 
-local function saveKey(key)
+local function save(file, text)
     pcall(function()
-        local folder = string.match(KEY_FILE, "^(.*)/")
+        local folder = string.match(file, "^(.*)/")
         if not isfolder(folder) then
             makefolder(folder)
         end
-        writefile(KEY_FILE, key)
+        writefile(file, text)
     end)
+end
+
+local function lastScript()
+    local ok, url = pcall(function()
+        return isfile(SCRIPT_FILE) and readfile(SCRIPT_FILE)
+    end)
+    return ok and type(url) == "string" and string.sub(url, 1, #SCRIPTS) == SCRIPTS and url or nil
 end
 
 local function start()
@@ -68,10 +111,21 @@ local function start()
     if not url then
         return warn("[Silence]: Game not supported.")
     end
+    if url ~= lastScript() then
+        save(SCRIPT_FILE, url)
+    end
     download(url)()
 end
 
+prepare(ROOT .. "Loader/Supported.luau")
+prepare(ROOT .. "libraries/silenceui/loader.luau")
+prepare(ROOT .. "Loader/Texts.luau")
+
 if isValid(readKey()) then
+    local url = lastScript()
+    if url then
+        prepare(url)
+    end
     return start()
 end
 
@@ -106,7 +160,7 @@ environment.SilencePrompt = Library:CreateKeyPrompt({
     },
     Validate = isValid,
     Callback = function(key)
-        saveKey(key)
+        save(KEY_FILE, key)
         start()
     end,
 })

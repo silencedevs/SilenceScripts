@@ -66,6 +66,21 @@ end
 
 Environment.SilenceMuscleLegends = Script
 
+local Downloads = Environment.SilenceDownloads or {}
+Environment.SilenceDownloads = nil
+for _, path in {"libraries/silenceui/loader.luau", "Loader/Texts.luau"} do
+    local url = LINKS.Root .. path
+    if not Downloads[url] then
+        local download = {}
+        Downloads[url] = download
+        task.spawn(function()
+            local success, source = pcall(game.HttpGet, game, url)
+            download.Source = success and source or nil
+            download.Finished = true
+        end)
+    end
+end
+
 if not game:IsLoaded() then
     game.Loaded:Wait()
 end
@@ -207,7 +222,14 @@ function Modules.Errors:Describe()
     return `{self.Last}\nSilence {VERSION}, {known and executor or "unknown executor"}`
 end
 
+local setIdentity = setthreadidentity or setidentity or setthreadcontext
+local hasIdentity, IDENTITY = pcall(getthreadidentity or getidentity or getthreadcontext)
+hasIdentity = hasIdentity and type(IDENTITY) == "number" and IDENTITY >= 3 and pcall(setIdentity, IDENTITY)
+
 function Modules.Errors:Guard(name, callback, ...)
+    if hasIdentity then
+        setIdentity(IDENTITY)
+    end
     local success, result = pcall(callback, ...)
     if not success then
         self:Report(name, result)
@@ -1565,11 +1587,10 @@ local MODULE_TIMEOUT = 10
 
 local function requireModule(module)
     local success, result = pcall(require, module)
-    if not success and type(setthreadidentity) == "function" and type(getthreadidentity) == "function" then
-        local identity = getthreadidentity()
-        pcall(setthreadidentity, 2)
+    if not success and hasIdentity then
+        pcall(setIdentity, 2)
         success, result = pcall(require, module)
-        pcall(setthreadidentity, identity)
+        pcall(setIdentity, IDENTITY)
     end
     return assert(success and result, result)
 end
@@ -5572,15 +5593,22 @@ function Modules.Shop:SetUltimates(enabled)
     end
 end
 
+local DOWNLOAD_SECONDS = 8
+
 local function import(path)
-    local source
+    local url = LINKS.Root .. path
+    local download = Downloads[url]
+    waitUntil(DOWNLOAD_SECONDS, function()
+        return download.Finished
+    end)
+    local source = download.Source
     for attempt = 1, 4 do
-        local success, result = pcall(game.HttpGet, game, LINKS.Root .. path)
-        source = result
-        if success and loadstring(source) then
+        if source and loadstring(source) then
             break
         end
-        task.wait(attempt)
+        task.wait(attempt - 1)
+        local success, result = pcall(game.HttpGet, game, url)
+        source = success and result or tostring(result)
     end
     return assert(loadstring(source), `[Silence] Download failed: {source}`)()
 end

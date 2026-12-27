@@ -20,7 +20,17 @@ local Library = {Version = "1.0.0", Windows = {}, Icons = {}, Themes = {}}
 
 ---------------------------------------------------------------- helpers
 
+-- On some executors a thread that called one of the game's functions is left with the game's rights,
+-- which may not touch the window. Everything that changes the window takes the first rights back.
+local setRights = setthreadidentity or setidentity or setthreadcontext
+local known, RIGHTS = pcall(getthreadidentity or getidentity or getthreadcontext)
+local canRegain = known and type(RIGHTS) == "number" and RIGHTS >= 3 and pcall(setRights, RIGHTS)
+local function regainRights()
+    if canRegain then setRights(RIGHTS) end
+end
+
 local function create(class, props, parent)
+    regainRights()
     local object = Instance.new(class)
     if object:IsA("GuiObject") then object.BorderSizePixel = 0 end
     for key, value in pairs(props or {}) do object[key] = value end
@@ -78,15 +88,20 @@ end
 -- executor workspace; without file access WindUI's uploaded squircle is used instead.
 local ASSET_URL = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/libraries/silenceui/assets/"
 
--- Downloads an image once into the executor workspace and returns its content id.
+local function isPicture(data)
+    return string.sub(data, 2, 4) == "PNG" and string.sub(data, -8, -5) == "IEND" or string.sub(data, 1, 2) == "\255\216"
+end
+
+-- Downloads an image once into the executor workspace and returns its content id. A saved file that is
+-- no picture, such as an error text from a failed download, is replaced.
 local function cachedImage(url, file)
     for _, folder in ipairs({"SilenceUI", "SilenceUI/assets"}) do
         if not isfolder(folder) then makefolder(folder) end
     end
     local path = "SilenceUI/assets/" .. file
-    if not isfile(path) then
+    if not isfile(path) or not isPicture(readfile(path)) then
         local data = game:HttpGet(url)
-        assert(string.sub(data, 2, 4) == "PNG" or string.sub(data, 1, 2) == "\255\216", "not a PNG or JPEG image")
+        assert(isPicture(data), "not a PNG or JPEG image")
         writefile(path, data)
     end
     return getcustomasset(path)
@@ -210,6 +225,7 @@ local function newSpring(value, response, damping, update, epsilon)
 end
 
 function Spring:To(target, response, damping, done)
+    regainRights()
     self.target = target
     self.response = response or self.response
     self.damping = damping or self.damping
@@ -685,6 +701,7 @@ end
 
 -- Binds a property to a theme token or a function(theme).
 function Window:_bind(object, property, token)
+    regainRights()
     local list = self.Bindings[object]
     if not list then
         list = {}
@@ -2735,6 +2752,7 @@ function Section:Label(options)
     self:_share(row, value, 20, options.Description ~= nil)
     local function setVisible(visible)
         if row.Hidden == not visible then return end
+        regainRights()
         row.Hidden = not visible
         if self.Window.Searching then return self.Window:_refilter() end
         row.Frame.Visible = visible
@@ -3207,6 +3225,7 @@ local BANNER_OPACITY = 0.6
 -- Banners slide in at the top right, on phones at the top centre. They can be swiped away, wait while
 -- the pointer rests on them, and also show while the window is minimised. Duration = 0 keeps one open.
 function Window:Notify(options)
+    regainRights()
     if type(options) ~= "table" then options = {Text = tostring(options)} end
     local banner = {}
     function banner.Dismiss()

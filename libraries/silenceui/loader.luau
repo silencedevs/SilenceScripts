@@ -13,7 +13,7 @@ local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/
 -- name = {revision, size in bytes}
 local FILES = {
     -- files:start
-    ["silenceui.luau"] = {"5bafe5daff", 201393},
+    ["silenceui.luau"] = {"63d7db1fa2", 202253},
     ["icons.luau"] = {"72d682f2a7", 92287},
     ["assets/brand-discord.png"] = {"fc7c8a0369", 1222},
     ["assets/brand-github.png"] = {"fa29921715", 1465},
@@ -54,26 +54,41 @@ pcall(function()
     if type(data) == "table" then installed = data end
 end)
 
+-- When GitHub is busy it answers with a short text instead of the file. That must never be kept as a picture.
+local function isIntact(name, data)
+    if type(data) ~= "string" then return false end
+    if #data == FILES[name][2] then return true end
+    if string.find(name, "%.png$") then return string.sub(data, 2, 4) == "PNG" and string.sub(data, -8, -5) == "IEND" end
+    return #data > 1000 and loadstring(data) ~= nil
+end
+
 local function read(name)
     local ok, data = pcall(function()
         local path = "SilenceUI/" .. name
         return isfile(path) and readfile(path)
     end)
-    return ok and type(data) == "string" and data ~= "" and data or nil
+    return ok and isIntact(name, data) and data or nil
 end
 
 local changed = false
 local function download(name)
-    local ok, data = pcall(function() return game:HttpGet(ROOT .. name) end)
-    if not ok or type(data) ~= "string" or string.find(data, "^404") then return nil, tostring(data) end
-    -- GitHub may serve an older copy for a few minutes. The size gives that away: keep what is
-    -- there and try again on the next start.
-    local isCurrent = #data == FILES[name][2]
-    if (isCurrent or not read(name)) and pcall(writefile, "SilenceUI/" .. name, data) and isCurrent then
-        installed[name] = FILES[name][1]
-        changed = true
+    local problem
+    for attempt = 1, 4 do
+        local ok, data = pcall(function() return game:HttpGet(ROOT .. name) end)
+        if ok and isIntact(name, data) then
+            -- GitHub may serve an older copy for a few minutes. The size gives that away: keep what is
+            -- there and try again on the next start.
+            local isCurrent = #data == FILES[name][2]
+            if (isCurrent or not read(name)) and pcall(writefile, "SilenceUI/" .. name, data) and isCurrent then
+                installed[name] = FILES[name][1]
+                changed = true
+            end
+            return data
+        end
+        problem = tostring(data)
+        if attempt < 4 then task.wait(attempt) end
     end
-    return data
+    return nil, problem
 end
 
 local waiting = 0
@@ -90,14 +105,10 @@ end
 -- The library runs from memory: some executors can save text files but no .luau files, and some
 -- cannot download in other threads.
 local main, problem = read(MAIN), nil
-if not main or installed[MAIN] ~= FILES[MAIN][1] or not loadstring(main) then
-    local saved = main
-    for attempt = 1, 4 do
-        main, problem = download(MAIN)
-        if main and loadstring(main) then break end
-        task.wait(attempt)
-    end
-    if saved and (not main or #main ~= FILES[MAIN][2] or not loadstring(main)) and loadstring(saved) then main = saved end
+if not main or installed[MAIN] ~= FILES[MAIN][1] then
+    local fresh
+    fresh, problem = download(MAIN)
+    if fresh and (not main or #fresh == FILES[MAIN][2]) then main = fresh end
 end
 
 local deadline = os.clock() + 8
