@@ -1,1 +1,2 @@
 "silence-logo-round.png" was made by vyxonq @vyxonq
+"silence-logo-square.png" is a square version of it
