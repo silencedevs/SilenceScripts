@@ -7,8 +7,31 @@ local IS_CHRISTMAS = os.time() < os.time({year = 2026, month = 12, day = 31, hou
 
 local environment = type(getgenv) == "function" and getgenv() or _G
 
+local function download(url)
+    local problem
+    for attempt = 1, 4 do
+        local ok, source = pcall(function()
+            return game:HttpGet(url)
+        end)
+        local run = ok and type(source) == "string" and loadstring(source)
+        if run then
+            return run
+        end
+        problem = source
+        task.wait(attempt)
+    end
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Silence",
+            Text = "Download failed. Check your connection and execute again.",
+            Duration = 10,
+        })
+    end)
+    error("[Silence]: Download failed: " .. string.sub(tostring(problem), 1, 200), 0)
+end
+
 local function import(path)
-    return loadstring(game:HttpGet(ROOT .. path))()
+    return download(ROOT .. path)()
 end
 
 local function isValid(key)
@@ -45,7 +68,7 @@ local function start()
     if not url then
         return warn("[Silence]: Game not supported.")
     end
-    loadstring(game:HttpGet(url))()
+    download(url)()
 end
 
 if isValid(readKey()) then

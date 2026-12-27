@@ -5572,9 +5572,22 @@ function Modules.Shop:SetUltimates(enabled)
     end
 end
 
-local Library = loadstring(game:HttpGet(LINKS.Root .. "libraries/silenceui/loader.luau"))()
+local function import(path)
+    local source
+    for attempt = 1, 4 do
+        local success, result = pcall(game.HttpGet, game, LINKS.Root .. path)
+        source = result
+        if success and loadstring(source) then
+            break
+        end
+        task.wait(attempt)
+    end
+    return assert(loadstring(source), `[Silence] Download failed: {source}`)()
+end
+
+local Library = import("libraries/silenceui/loader.luau")
 local TextsLoaded, Texts = pcall(function()
-    return loadstring(game:HttpGet(LINKS.Root .. "Loader/Texts.luau"))()
+    return import("Loader/Texts.luau")
 end)
 
 if Script.Destroyed then

@@ -601,11 +601,14 @@ end
 -- Fetches the full Lucide set. Runs by itself the first time an unknown icon is requested.
 function Library:LoadIcons(source)
     packLoaded = true
-    local ok, icons = pcall(function()
-        -- The loader keeps an up-to-date copy in the workspace.
-        source = source or (isfile and isfile("SilenceUI/icons.luau") and readfile("SilenceUI/icons.luau")) or game:HttpGet(ICON_PACK)
-        return loadstring(source, "=SilenceUI.Icons")()
-    end)
+    local function load(read)
+        return pcall(function() return loadstring(read(), "=SilenceUI.Icons")() end)
+    end
+    -- The loader keeps an up-to-date copy in the workspace.
+    local ok, icons = load(function() return source or readfile("SilenceUI/icons.luau") end)
+    if not source and (not ok or type(icons) ~= "table") then
+        ok, icons = load(function() return game:HttpGet(ICON_PACK) end)
+    end
     if not ok or type(icons) ~= "table" then
         warn("[SilenceUI] could not load the icon pack: " .. tostring(icons))
         return false
