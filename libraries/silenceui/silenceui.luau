@@ -1521,12 +1521,18 @@ function Window:_setPageTitle(text)
     end)
 end
 
+-- Phones shrink the whole window, so their window buttons are drawn larger to stay easy to hit.
+local function controlScale() return isPhone() and 1.4 or 1 end
+local function controlSize(grown) return lerp(41, 92, grown) * controlScale(), lerp(22, 36, grown) * controlScale() end
+
 -- Logo and title sit in the sidebar and fade over to the window's header when it is collapsed.
 function Window:_header()
     if not self.TitleBlock or not self.SidebarSpring then return end
     local open, grown = math.clamp(self.SidebarSpring.value, 0, 1), self.ControlSpring.value
     local closed = self.Narrow and 1 or 1 - open
-    local button = lerp(16, lerp(80, 118, grown), closed)
+    -- Where the window buttons end, with a gap behind them.
+    local controls = lerp(39, 26, grown) + controlSize(grown)
+    local button = lerp(16, controls, closed)
     -- In narrow windows the sidebar covers that place, so the button moves along to its right edge.
     local shift = self.Narrow and math.max(SIDEBAR + INSET + 4 - button, 0) * open or 0
     self.SidebarButton.Holder.Position = UDim2.fromOffset(button + shift + 19, 31)
@@ -1534,10 +1540,10 @@ function Window:_header()
     local inSidebar = open > 0.5
     local x, room
     if inSidebar then
-        x = INSET + lerp(76, 118, grown)
+        x = INSET + controls - lerp(4, 0, grown)
         room = SIDEBAR + INSET - x - 10
     else
-        x = lerp(80, 118, grown) + 50
+        x = controls + 50
         room = self.SizeX.value / 2 - self.PageTitleWidth / 2 - x - 16
     end
     local block, gap = self.TitleBlock, self.LogoImage and 40 or 0
@@ -1746,11 +1752,11 @@ function Window:_buildControls()
     self.ShrinkImage = windowGlyph("window-shrink.png", "minimize-2")
     self.ControlSpring = newSpring(0, 0.35, 0.8, function(value)
         -- Shares of the parent keep fractions of a point, so the growth has no pixel steps.
-        local width, height = lerp(41, 92, value), lerp(22, 36, value)
-        place(glass.Holder, lerp(22, 14, value), lerp(20, 13, value), width, height)
-        local dot = lerp(6, 20, value)
+        local scale, width, height = controlScale(), controlSize(value)
+        place(glass.Holder, lerp(22, 14, value), 31 - height / 2, width, height)
+        local dot = lerp(6, 20, value) * scale
         for index, spec in ipairs(specs) do
-            spec.dot.Position = UDim2.fromScale(0.5 + (index - 2) * lerp(10, 28, value) / width, 0.5)
+            spec.dot.Position = UDim2.fromScale(0.5 + (index - 2) * lerp(10, 28, value) * scale / width, 0.5)
             spec.dot.Size = UDim2.fromScale(dot / width, dot / height)
             spec.dot.BackgroundColor3 = spec.soft:Lerp(spec.vivid, math.clamp(value, 0, 1))
             spec.glow.Transparency = lerp(1, 0.78, math.clamp(value, 0, 1))

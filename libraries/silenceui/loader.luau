@@ -13,7 +13,7 @@ local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/
 -- name = {revision, size in bytes}
 local FILES = {
     -- files:start
-    ["silenceui.luau"] = {"5580ea9847", 199492},
+    ["silenceui.luau"] = {"e14213e924", 199894},
     ["icons.luau"] = {"72d682f2a7", 92287},
     ["assets/brand-discord.png"] = {"fc7c8a0369", 1222},
     ["assets/brand-github.png"] = {"fa29921715", 1465},
