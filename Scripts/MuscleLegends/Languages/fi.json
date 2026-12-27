@@ -576,5 +576,6 @@
     "save, load, settings, profile, preset, backup": "tallenna, lataa, asetukset, profiili, esiasetus, varmuuskopio",
     "auto load, autoload, automatic": "automaattilataus, automaattinen",
     "record, recorder, replay, repeat, loop": "tallenna, tallennin, toista, toisto, silmukka",
-    "Name": "Nimi"
+    "Name": "Nimi",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Tämä toimii vain HARVOILLA executoreilla! Madium toimii, mutta esimerkiksi Delta ei"
 }

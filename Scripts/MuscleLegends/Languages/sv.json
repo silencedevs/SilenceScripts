@@ -542,5 +542,6 @@
     "save, load, settings, profile, preset, backup": "spara, ladda, inställningar, profil, backup",
     "auto load, autoload, automatic": "auto ladda, autoload, automatiskt",
     "record, recorder, replay, repeat, loop": "spela in, inspelare, spela upp, upprepa, loop",
-    "Name": "Namn"
+    "Name": "Namn",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Det här funkar bara på ett FÅTAL executors! Madium funkar, men till exempel inte Delta"
 }

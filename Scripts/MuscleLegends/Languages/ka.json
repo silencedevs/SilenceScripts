@@ -579,5 +579,6 @@
     "save, load, settings, profile, preset, backup": "შენახვა, ჩატვირთვა, პარამეტრები, პროფილი, წინასწარი პარამეტრი, სარეზერვო",
     "auto load, autoload, automatic": "ავტო ჩატვირთვა, ავტომატური, ავტომატურად ჩატვირთვა",
     "record, recorder, replay, repeat, loop": "ჩაწერა, ჩამწერი, გამეორება, განმეორება, ციკლი",
-    "Name": "სახელი"
+    "Name": "სახელი",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "ეს მხოლოდ ცოტა executor-ზე მუშაობს! Madium მუშაობს, Delta კი, მაგალითად, არა"
 }

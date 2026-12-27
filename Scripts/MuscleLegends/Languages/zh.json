@@ -580,5 +580,6 @@
     "save, load, settings, profile, preset, backup": "保存, 加载, 设置, 资料, 预设, 备份",
     "auto load, autoload, automatic": "自动加载, 自动读取, 自动",
     "record, recorder, replay, repeat, loop": "录制, 录像, 回放, 重复, 循环",
-    "Name": "名称"
+    "Name": "名称",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "仅支持少数执行器！Madium 可以用，但 Delta 等不行"
 }

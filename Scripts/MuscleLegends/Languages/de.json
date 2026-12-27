@@ -440,5 +440,6 @@
     "clock, am pm, 24h, 12h": "uhr, am pm, 24h, 12h",
     "save, load, settings, profile, preset, backup": "speichern, laden, einstellungen, profil, backup",
     "auto load, autoload, automatic": "auto laden, autoload, automatisch",
-    "record, recorder, replay, repeat, loop": "aufnehmen, rekorder, replay, wiederholen, loop"
+    "record, recorder, replay, repeat, loop": "aufnehmen, rekorder, replay, wiederholen, loop",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Das geht nur mit WENIGEN Executors! Madium geht, Delta zum Beispiel nicht"
 }

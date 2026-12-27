@@ -9596,6 +9596,7 @@ do
     })
     ConnectionSection:Switch({
         Title = "Auto Reconnect",
+        Description = "This only works on a FEW Executors! Madium works, Delta doesnt for example",
         Icon = "wifi",
         Color = COLORS.Green,
         Save = true,

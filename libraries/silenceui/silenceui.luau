@@ -2592,14 +2592,14 @@ function Section:_row(options, height, interactive)
     local row = {Frame = frame, Rounding = corner(frame, 0)}
     local left = 20
     if options.Icon then
-        local tile = window:_tile(options.Icon, options.Color, 28, {Position = UDim2.fromOffset(16, ((height or ROW) - 28) / 2)}, frame)
+        local tile = window:_tile(options.Icon, options.Color, 28, {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, 0)}, frame)
         left = 56
         -- A picture replaces the icon once it is loaded. The icon stays when it cannot be loaded.
         if options.Image then
             task.spawn(function()
                 local image = Library:GetImage(options.Image)
                 if not image or not tile.Parent then return end
-                corner(create("ImageLabel", {BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Crop, Position = tile.Position, Size = tile.Size}, frame))
+                corner(create("ImageLabel", {BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Crop, AnchorPoint = tile.AnchorPoint, Position = tile.Position, Size = tile.Size}, frame))
                 tile.Visible = false
             end)
         end
@@ -2617,7 +2617,16 @@ function Section:_row(options, height, interactive)
             Text = options.Title, TextSize = 16, Position = UDim2.fromOffset(left, tall and 7 or 0), Size = UDim2.new(1, -left - 90, 0, tall and 20 or ROW),
         }, "Label", frame)
         if tall then
-            window:_text({Text = options.Description, TextSize = 12, Position = UDim2.fromOffset(left, 27), Size = UDim2.new(1, -left - 90, 0, 16)}, "Secondary", frame)
+            -- A long description continues on the next line and the row grows with it.
+            frame.AutomaticSize = Enum.AutomaticSize.Y
+            local room = create("Frame", {
+                BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(left, 27), Size = UDim2.new(1, -left - 90, 0, 0),
+            }, frame)
+            create("UIPadding", {PaddingBottom = UDim.new(0, 9)}, room)
+            window:_text({
+                Text = options.Description, TextSize = 12, TextWrapped = true, TextTruncate = Enum.TextTruncate.None,
+                AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.new(1, 0, 0, 16),
+            }, "Secondary", room)
         end
     end
     if interactive then

@@ -580,5 +580,6 @@
     "save, load, settings, profile, preset, backup": "保存, 読み込み, 設定, プロファイル, プリセット, バックアップ",
     "auto load, autoload, automatic": "自動読み込み, オートロード, 自動",
     "record, recorder, replay, repeat, loop": "録画, レコーダー, 再生, 繰り返し, ループ",
-    "Name": "名前"
+    "Name": "名前",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "一部のexecutorでしか動きません！Madiumは対応、Deltaなどは非対応です"
 }

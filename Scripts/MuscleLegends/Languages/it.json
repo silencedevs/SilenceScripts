@@ -570,5 +570,6 @@
     "save, load, settings, profile, preset, backup": "salva, carica, impostazioni, profilo, preset, backup",
     "auto load, autoload, automatic": "caricamento auto, automatico",
     "record, recorder, replay, repeat, loop": "registra, registratore, riproduci, ripeti, loop",
-    "Name": "Nome"
+    "Name": "Nome",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Funziona solo su POCHI executor! Madium funziona, Delta per esempio no"
 }

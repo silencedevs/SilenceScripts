@@ -572,5 +572,6 @@
     "save, load, settings, profile, preset, backup": "ruaj, ngarko, cilësimet, profili, paravendosje, rezervë",
     "auto load, autoload, automatic": "ngarko në fillim, automatik, automatikisht",
     "record, recorder, replay, repeat, loop": "regjistro, regjistrim, luaj, përsërit, lak",
-    "Name": "Emri"
+    "Name": "Emri",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Kjo funksionon vetëm në PAK executorë! Madium funksionon, por Delta, për shembull, jo"
 }

@@ -565,5 +565,6 @@
     "save, load, settings, profile, preset, backup": "uložit, načíst, nastavení, profil, předvolba, záloha",
     "auto load, autoload, automatic": "auto načtení, automatické",
     "record, recorder, replay, repeat, loop": "nahrávat, nahrávač, přehrát, opakovat, smyčka",
-    "Name": "Název"
+    "Name": "Název",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Funguje jen na MÁLO executorech! Madium funguje, ale třeba Delta ne"
 }

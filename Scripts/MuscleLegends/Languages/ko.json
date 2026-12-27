@@ -580,5 +580,6 @@
     "save, load, settings, profile, preset, backup": "저장, 불러오기, 설정, 프로필, 프리셋, 백업",
     "auto load, autoload, automatic": "자동 불러오기, 오토로드, 자동",
     "record, recorder, replay, repeat, loop": "녹화, 레코더, 재생, 반복, 루프",
-    "Name": "이름"
+    "Name": "이름",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "일부 executor에서만 작동해요! Madium은 되지만 Delta 등은 안 돼요"
 }

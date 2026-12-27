@@ -580,5 +580,6 @@
     "save, load, settings, profile, preset, backup": "حفظ، تحميل، إعدادات، ملف شخصي، إعداد مسبق، نسخة احتياطية",
     "auto load, autoload, automatic": "تحميل تلقائي، autoload، تلقائي",
     "record, recorder, replay, repeat, loop": "تسجيل، مسجل، إعادة تشغيل، تكرار، حلقة",
-    "Name": "الاسم"
+    "Name": "الاسم",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "يعمل هذا فقط على عدد قليل من برامج executor! يعمل على Madium، لكن ليس على Delta مثلاً"
 }

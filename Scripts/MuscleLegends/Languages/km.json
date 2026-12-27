@@ -545,5 +545,6 @@
     "save, load, settings, profile, preset, backup": "រក្សាទុក, ផ្ទុក, ការកំណត់, ប្រវត្តិរូប, preset, backup",
     "auto load, autoload, automatic": "auto load, ស្វ័យប្រវត្តិ, ដោយខ្លួនឯង",
     "record, recorder, replay, repeat, loop": "ថត, recorder, ចាក់ឡើងវិញ, ធ្វើម្ដងទៀត, loop",
-    "Name": "ឈ្មោះ"
+    "Name": "ឈ្មោះ",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "វាដំណើរការតែលើ executor មួយចំនួនតូចប៉ុណ្ណោះ! Madium ដំណើរការ ប៉ុន្តែ Delta ជាឧទាហរណ៍ មិនដំណើរការទេ"
 }

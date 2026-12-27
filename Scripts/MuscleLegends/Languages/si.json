@@ -577,5 +577,6 @@
     "save, load, settings, profile, preset, backup": "සුරකින්න, පූරණය, සැකසුම්, පැතිකඩ, පෙරසැකසුම්, උපස්ථ",
     "auto load, autoload, automatic": "ස්වයං පූරණය, ස්වයංක්‍රීය, තනිවම",
     "record, recorder, replay, repeat, loop": "පටිගත, පටිගත කරන්නා, නැවත වාදනය, නැවත කරන්න, ලූප්",
-    "Name": "නම"
+    "Name": "නම",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "මෙය ක්‍රියා කරන්නේ executor කිහිපයක පමණයි! Madium වැඩ, නමුත් උදාහරණයක් ලෙස Delta වැඩ නැහැ"
 }

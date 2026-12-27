@@ -564,5 +564,6 @@
     "save, load, settings, profile, preset, backup": "spremi, učitaj, postavke, profil, predložak, sigurnosna kopija",
     "auto load, autoload, automatic": "auto učitavanje, automatski, pri pokretanju",
     "record, recorder, replay, repeat, loop": "snimka, snimač, ponavljanje, ponovi, petlja",
-    "Name": "Naziv"
+    "Name": "Naziv",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Radi samo na RIJETKIM executorima! Madium radi, a Delta, na primjer, ne"
 }

@@ -560,5 +560,6 @@
     "save, load, settings, profile, preset, backup": "salvează, încarcă, setări, profil, preset, backup",
     "auto load, autoload, automatic": "încărcare auto, automat",
     "record, recorder, replay, repeat, loop": "înregistrează, înregistrator, redă, repetă, buclă",
-    "Name": "Nume"
+    "Name": "Nume",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Merge doar pe CÂTEVA executoare! Madium merge, dar Delta, de exemplu, nu"
 }

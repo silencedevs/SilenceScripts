@@ -551,5 +551,6 @@
     "save, load, settings, profile, preset, backup": "hifadhi, pakia, mipangilio, wasifu, preset, nakala ya akiba",
     "auto load, autoload, automatic": "pakia kiotomatiki, autoload, otomatiki",
     "record, recorder, replay, repeat, loop": "rekodi, kirekodi, cheza tena, rudia, kitanzi",
-    "Name": "Jina"
+    "Name": "Jina",
+    "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Hii inafanya kazi kwenye executor CHACHE tu! Madium inafanya kazi, lakini Delta, kwa mfano, haifanyi"
 }
