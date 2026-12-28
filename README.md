@@ -6,7 +6,7 @@ Official website: [silencescripts.net](https://silencescripts.net/). Browse game
 
 ## Supported Games
 
-- [Muscle Legends](https://silencescripts.net/games/3623096087/)
+- [Muscle Legends](https://silencescripts.net/games/3623096087/) <a href="https://scbenchmarks.proton-services.uk/script?id=1"><img src="https://scbenchmarks.proton-services.uk/badge?id=1" alt="SCBenchmarks" align="absmiddle"></a>
 - [Legacy Tap Simulator](https://silencescripts.net/games/75992362647444/) (outdated)
 - [Steal An Egg](https://silencescripts.net/games/107778070777162/)
 - [Tap Simulator Reborn](https://silencescripts.net/games/72858262610964/)
