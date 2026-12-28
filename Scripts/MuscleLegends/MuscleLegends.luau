@@ -217,6 +217,14 @@ function Modules.Errors:Report(name, message)
     end
 end
 
+function Modules.Errors:Forget()
+    for text, warnedAt in self.WarnedAt do
+        if os.clock() - warnedAt > WARN_SECONDS then
+            self.WarnedAt[text] = nil
+        end
+    end
+end
+
 function Modules.Errors:Describe()
     local known, executor = pcall(identifyexecutor)
     return `{self.Last}\nSilence {VERSION}, {known and executor or "unknown executor"}`
@@ -258,6 +266,13 @@ function Scope:Add(cleanup)
     end
 end
 
+function Scope:Remove(cleanup)
+    local index = table.find(self.Items, cleanup)
+    if index then
+        table.remove(self.Items, index)
+    end
+end
+
 function Scope:Connect(signal, callback)
     local connection = signal:Connect(callback)
     self:Add(function()
@@ -267,12 +282,21 @@ function Scope:Connect(signal, callback)
 end
 
 function Scope:Spawn(callback, ...)
-    local thread = task.spawn(callback, ...)
-    self:Add(function()
+    local thread
+    local isFinished = false
+    local function stop()
         if thread ~= coroutine.running() then
             pcall(task.cancel, thread)
         end
-    end)
+    end
+    thread = task.spawn(function(...)
+        callback(...)
+        isFinished = true
+        self:Remove(stop)
+    end, ...)
+    if not isFinished then
+        self:Add(stop)
+    end
     return thread
 end
 
@@ -754,7 +778,7 @@ local PACE = {
     Window = 300,
     Minimum = 5,
     Idle = 15,
-    SampleInterval = 1,
+    SampleInterval = 3,
 }
 
 Modules.Tracker.StartedAt = os.clock()
@@ -5610,6 +5634,7 @@ local function import(path)
         local success, result = pcall(game.HttpGet, game, url)
         source = success and result or tostring(result)
     end
+    Downloads[url] = nil
     return assert(loadstring(source), `[Silence] Download failed: {source}`)()
 end
 
@@ -8337,6 +8362,40 @@ local function show(label, text)
     end
 end
 
+local PAGE_CHECK_SECONDS = 0.1
+local pageUpdates = {}
+
+local function isShown(tab)
+    return not Window.Minimized and (Window.Searching or Window.Selected == tab)
+end
+
+local function refreshPage(tab, name, interval, callback)
+    table.insert(pageUpdates, {
+        Tab = tab,
+        Name = name,
+        Interval = interval,
+        Callback = callback,
+        NextAt = 0,
+    })
+    Modules.Errors:Guard(name, callback)
+end
+
+Root:Loop("Pages", PAGE_CHECK_SECONDS, function()
+    for _, update in pageUpdates do
+        if not isShown(update.Tab) then
+            update.NextAt = 0
+        elseif os.clock() >= update.NextAt then
+            update.NextAt = os.clock() + update.Interval
+            Modules.Errors:Guard(update.Name, update.Callback)
+        end
+    end
+end)
+
+local CLEAN_SECONDS = 60
+Root:Loop("Cleaner", CLEAN_SECONDS, function()
+    Modules.Errors:Forget()
+end)
+
 local function selected(titles)
     local set = {}
     for _, title in titles do
@@ -8458,11 +8517,11 @@ do
         end
     end
     Root:Connect(Services.RunService.Heartbeat, function()
-        if Modules.Tracker.FullNumbers and Window.Selected == Tabs.Stats and not Window.Minimized then
+        if Modules.Tracker.FullNumbers and isShown(Tabs.Stats) then
             showStats()
         end
     end)
-    Root:Loop("Start Page", 0.5, function()
+    refreshPage(Tabs.Stats, "Start Page", 0.5, function()
         local waiting = Modules.Control:Waiting()
         show(RunningLabel, Modules.Control.Current and Modules.Control.Current.Name or "Nothing")
         show(WaitingLabel, #waiting > 0 and table.concat(waiting, ", ") or "Nothing")
@@ -8859,7 +8918,7 @@ do
         end,
     })
 
-    Root:Loop("Training Page", 1, function()
+    refreshPage(Tabs.Automation, "Training Page", 1, function()
         show(MasteryLabel, Modules.Training:DescribeMastery())
     end)
 end
@@ -8961,11 +9020,11 @@ do
         end,
     })
 
-    Root:Loop("Rebirth Packs", 2, function()
+    refreshPage(Tabs["Fast Farming (Packs)"], "Rebirth Packs", 2, function()
         local count = Modules.Pets:CountRebirth()
         show(PackLabel, count == 1 and "1 Pet" or `{count} Pets`)
     end)
-    Root:Loop("Fast Farming Page", 1, function()
+    refreshPage(Tabs["Fast Farming (Packs)"], "Fast Farming Page", 1, function()
         show(RepSpeedLabel, `{math.round(Game:RepSpeed() * 100)}%`)
     end)
 end
@@ -9210,7 +9269,7 @@ do
         task.defer(refreshPlayers)
     end)
 
-    Root:Loop("Combat Page", 0.5, function()
+    refreshPage(Tabs.Killing, "Combat Page", 0.5, function()
         show(TargetLabel, Modules.Combat:Describe())
         show(KillableLabel, Modules.Combat:CountKillable())
     end)
@@ -9329,7 +9388,7 @@ do
             Modules.Control:SetEnabled(Modules.Bosses.Job, enabled)
         end,
     })
-    Root:Loop("Bosses Page", 0.5, function()
+    refreshPage(Tabs.Bosses, "Bosses Page", 0.5, function()
         local title, health = Modules.Bosses:DescribeTarget()
         show(BossLabel, title)
         show(HealthLabel, health)
@@ -9366,7 +9425,7 @@ do
                 Modules.Control:SetEnabled(Modules.Bosses.PowerJob, enabled)
             end,
         })
-        Root:Loop("Christmas Page", 0.5, function()
+        refreshPage(Tabs.Bosses, "Christmas Page", 0.5, function()
             show(PowerLabel, Modules.Bosses:DescribePower())
         end)
     end
@@ -9532,6 +9591,8 @@ do
 
     Root:Loop("Quests", QUESTS.RefreshSeconds, function()
         Modules.Quests:Step()
+    end)
+    refreshPage(Tabs.Quests, "Quests Page", QUESTS.RefreshSeconds, function()
         show(CurrentLabel, Modules.Quests:DescribeCurrent())
         for title, label in kindLabels do
             show(label, Modules.Quests:DescribeKind(title))
@@ -9756,14 +9817,14 @@ do
         end,
     })
 
-    Root:Loop("Pets Page", 1, function()
+    refreshPage(Tabs.Pets, "Pets Page", 1, function()
         show(HatchLabel, Modules.Crystals:Describe())
         show(PriceLabel, Modules.Crystals:DescribePrice())
         show(SpinLabel, Modules.Enchant:DescribeSpins())
         show(LastSpinLabel, Modules.Enchant.LastSpin or "None")
         show(TradeLabel, Modules.Trade:Describe())
     end)
-    Root:Loop("Pet Lists", 3, function()
+    refreshPage(Tabs.Pets, "Pet Lists", 3, function()
         keepFresh(EvolveDropdown, Modules.Evolve:Titles(EvolveDropdown.Value))
         keepFresh(EnchantDropdown, Modules.Enchant:PetNames(EnchantDropdown.Value))
         keepFresh(GiftDropdown, Modules.Trade:Titles(GiftDropdown.Value))
@@ -9880,12 +9941,12 @@ do
         end,
     })
 
-    Root:Loop("Boosts Page", 1, function()
+    refreshPage(Tabs.Boosts, "Boosts Page", 1, function()
         show(CaptainLabel, Modules.Boosts:DescribeCaptains())
         show(ActiveLabel, Modules.Boosts:Describe())
         show(GiftLabel, Modules.Gifts.Status)
     end)
-    Root:Loop("Boost Lists", 3, function()
+    refreshPage(Tabs.Boosts, "Boost Lists", 3, function()
         keepFresh(BoostDropdown, Modules.Boosts:Usable(BoostDropdown.Value))
         keepFresh(ItemDropdown, Modules.Gifts:Names(ItemDropdown.Value))
         keepFresh(PlayerDropdown, Modules.Combat:PlayerLabels({PlayerDropdown.Value}))
@@ -9976,7 +10037,7 @@ do
         end,
     })
 
-    Root:Loop("Rewards Page", 1, function()
+    refreshPage(Tabs.Rewards, "Rewards Page", 1, function()
         show(DailyLabel, Modules.Rewards:DescribeDaily())
         show(GiftsLabel, Modules.Rewards:DescribeGifts())
         show(ChestsLabel, Modules.Rewards:DescribeChests())
@@ -10009,7 +10070,7 @@ if Modules.Aurora.Event then
             Modules.Control:SetEnabled(Modules.Aurora.Job, enabled)
         end,
     })
-    Root:Loop("Northern Lights Page", 1, function()
+    refreshPage(Tabs.Events, "Northern Lights Page", 1, function()
         show(AuroraLabel, Modules.Aurora:Describe())
         show(ResultLabel, Modules.Aurora.Result or "None")
     end)
@@ -10054,7 +10115,7 @@ if Modules.CandyShop.State then
             Modules.Control:SetEnabled(Modules.CandyShop.Job, enabled)
         end,
     })
-    Root:Loop("Candy Cane Page", 1, function()
+    refreshPage(Tabs.Events, "Candy Cane Page", 1, function()
         show(CandyLabel, Modules.Format.Short(Modules.CandyShop:Balance()))
         show(RestockLabel, Modules.Format.Duration(Modules.CandyShop:RestockIn()))
         show(PurchaseLabel, Modules.CandyShop.Status or "None")
@@ -10227,7 +10288,7 @@ do
         })
     end
 
-    Root:Loop("Spectate Page", 0.5, function()
+    refreshPage(Tabs.Spectate, "Spectate Page", 0.5, function()
         local player = Modules.Inspect:Player()
         local values = player and Modules.Inspect:Fight(player) or {}
         for key, label in fight do
@@ -10237,7 +10298,7 @@ do
             show(label, player and Modules.Inspect:StatOf(player, stat) or "None")
         end
     end)
-    Root:Loop("Player List", 3, function()
+    refreshPage(Tabs.Spectate, "Player List", 3, function()
         keepFresh(PlayerDropdown, Modules.Combat:PlayerLabels({PlayerDropdown.Value}))
     end)
 end

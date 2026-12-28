@@ -47,13 +47,20 @@ local function corner(parent, radius)
     return create("UICorner", {CornerRadius = radius and UDim.new(0, radius) or UDim.new(1, 0)}, parent)
 end
 
+local function measureText(text, size, width, weight)
+    local params = create("GetTextBoundsParams", {Text = text, Font = font(weight), Size = size, Width = width})
+    local bounds = TextService:GetTextBoundsAsync(params)
+    params:Destroy()
+    return bounds
+end
+
 -- Unscaled text width, cached. May yield the first time a font is used.
 local textWidths = {}
 local function textWidth(text, size, weight)
     local key = size .. (weight and weight.Name or "") .. text
     if not textWidths[key] then
         local ok, bounds = pcall(function()
-            return TextService:GetTextBoundsAsync(create("GetTextBoundsParams", {Text = text, Font = font(weight), Size = size, Width = 2000}))
+            return measureText(text, size, 2000, weight)
         end)
         if not ok then return (utf8.len(text) or #text) * size * 0.57 end
         textWidths[key] = bounds.X
@@ -162,6 +169,7 @@ local pendingLenses = {}
 -- Frame times are only sampled while something animates. If a second's worth of them averages
 -- below 40 fps, windows on automatic quality switch to reduced effects.
 local slowFrames = {count = 0, time = 0}
+local active = {}
 local function watchSpeed(dt)
     slowFrames.count += 1
     slowFrames.time += math.min(dt, 0.25)
@@ -178,7 +186,7 @@ local function stepSprings(dt)
     watchSpeed(dt)
     dt = math.min(dt, 1 / 20)
     -- Updates may start or stop springs, so walk a snapshot.
-    local active = {}
+    table.clear(active)
     for spring in pairs(springs) do table.insert(active, spring) end
     for _, spring in ipairs(active) do
         if not springs[spring] then continue end
@@ -211,6 +219,7 @@ local function stepSprings(dt)
     if next(springs) == nil and stepper then
         stepper:Disconnect()
         stepper = nil
+        table.clear(active)
     end
 end
 
@@ -307,7 +316,7 @@ local OWN_TEXTS = {
         ["Please enter a key."] = "Bitte gib einen Key ein.", ["Invalid key. Try again."] = "Ungültiger Key. Versuch es nochmal.",
         ["Too fast. Slow down."] = "Zu schnell. Warte kurz.", ["Checking…"] = "Wird geprüft …", ["Access Granted"] = "Zugriff gewährt",
         ["Link copied. Paste it into your browser."] = "Link kopiert. Füge ihn in deinem Browser ein.",
-        ["Appearance"] = "Darstellung", ["Theme"] = "Design", ["Accent"] = "Akzentfarbe", ["Effects"] = "Effekte", ["Tinted Glass"] = "Getöntes Glas", ["Language"] = "Sprache", ["Time Format"] = "Uhrzeit", ["12-Hour"] = "12 Stunden", ["24-Hour"] = "24 Stunden",
+        ["Appearance"] = "Darstellung", ["Theme"] = "Design", ["Accent"] = "Akzentfarbe", ["Effects"] = "Effekte", ["Tinted Glass"] = "Getöntes Glas", ["Tinted Elements"] = "Getönte Elemente", ["Language"] = "Sprache", ["Time Format"] = "Uhrzeit", ["12-Hour"] = "12 Stunden", ["24-Hour"] = "24 Stunden",
         ["Light"] = "Hell", ["Dark"] = "Dunkel", ["Auto"] = "Automatisch", ["High"] = "Hoch", ["Low"] = "Niedrig", ["Off"] = "Aus",
         ["Blue"] = "Blau", ["Purple"] = "Lila", ["Red"] = "Rot", ["Yellow"] = "Gelb", ["Green"] = "Grün",
         ["Configs & Macros"] = "Configs & Makros", ["Macros"] = "Makros", ["Macro"] = "Makro",
@@ -328,7 +337,9 @@ local OWN_KEYWORDS = {
     ["Theme"] = "dark mode, light mode, design, color, colour, background",
     ["Accent"] = "color, colour, highlight",
     ["Effects"] = "blur, glass, lag, anti lag, fps, performance, quality, graphics",
+    ["Liquid Glass"] = "flat, blur, transparent, lag, fps, performance, ios, apple",
     ["Tinted Glass"] = "color, colour, transparent",
+    ["Tinted Elements"] = "color, colour, glass",
     ["Time Format"] = "clock, am pm, 24h, 12h",
     ["Language"] = "translate, translation, sprache, idioma, langue, lingua, taal, język, dil, язык, мова, bahasa, ngôn ngữ, ภาษา, 言語, 언어, 语言, 語言, اللغة, språk, sprog, kieli, keel, valoda, kalba, jazyk, nyelv, limbă, език, jezik, језик, gjuha, γλώσσα, भाषा, ভাষা, භාෂාව, ဘာသာစကား, ភាសា, ენა, тіл, lugha, wika",
     ["Configs"] = "save, load, settings, profile, preset, backup",
@@ -602,7 +613,7 @@ Library.Icons = {
 }
 
 local ICON_PACK = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/libraries/silenceui/icons.luau"
-local packLoaded = false
+local iconPack
 
 -- Library:AddIcon("my-icon", "rbxassetid://123")
 function Library:AddIcon(name, image)
@@ -614,9 +625,7 @@ function Library:AddIcons(icons)
     for name, image in pairs(icons) do self:AddIcon(name, image) end
 end
 
--- Fetches the full Lucide set. Runs by itself the first time an unknown icon is requested.
-function Library:LoadIcons(source)
-    packLoaded = true
+local function readPack(source)
     local function load(read)
         return pcall(function() return loadstring(read(), "=SilenceUI.Icons")() end)
     end
@@ -627,12 +636,18 @@ function Library:LoadIcons(source)
     end
     if not ok or type(icons) ~= "table" then
         warn("[SilenceUI] could not load the icon pack: " .. tostring(icons))
-        return false
+        return nil
     end
-    for name, image in pairs(icons) do
+    return icons
+end
+
+-- Adds the full Lucide set to Library.Icons. Without it, single icons are looked up when they are needed.
+function Library:LoadIcons(source)
+    local icons = readPack(source)
+    for name, image in pairs(icons or {}) do
         if not self.Icons[name] then self.Icons[name] = image end
     end
-    return true
+    return icons ~= nil
 end
 
 -- Lucide has no brand logos, so these come from Simple Icons (CC0).
@@ -644,9 +659,13 @@ function Library:_findIcon(name)
         BRANDS[name] = nil
         if ok then self.Icons[name] = image end
     end
-    if not self.Icons[name] and not packLoaded then self:LoadIcons() end
-    -- The pack has no Discord logo, so a chat bubble stands in where images cannot be loaded.
-    return self.Icons[name] or name == "discord" and self.Icons["message-circle"] or nil
+    if not self.Icons[name] then
+        -- The pack is large, so only the icons in use stay. Library:Clean() lets go of the rest.
+        iconPack = iconPack or readPack() or {}
+        -- The pack has no Discord logo, so a chat bubble stands in where images cannot be loaded.
+        self.Icons[name] = iconPack[name] or name == "discord" and iconPack["message-circle"] or nil
+    end
+    return self.Icons[name]
 end
 
 -- Accepts "heart-pulse", "lucide:heart-pulse", "HeartPulse", an asset id or a content URL.
@@ -699,14 +718,13 @@ function Window:_connect(signal, callback)
     return connection
 end
 
--- Binds a property to a theme token or a function(theme).
+-- Binds a property to a theme token or a function(theme). Library:Clean() forgets objects that are gone.
 function Window:_bind(object, property, token)
     regainRights()
     local list = self.Bindings[object]
     if not list then
         list = {}
         self.Bindings[object] = list
-        object.Destroying:Once(function() self.Bindings[object] = nil end)
     end
     list[property] = token
     object[property] = type(token) == "function" and token(self.Theme) or self.Theme[token]
@@ -757,6 +775,7 @@ function Window:_tile(name, color, size, props, parent)
         local tone = base(theme)
         tile:SetAttribute("Tone", tone)
         face:SetAttribute("Tone", tone)
+        if self.Flat then return ColorSequence.new(tone) end
         local keys = {}
         for step = 0, 19 do
             local position = step / 19
@@ -767,6 +786,7 @@ function Window:_tile(name, color, size, props, parent)
     end)
     self:_bind(create("UIGradient", {Rotation = 90}, face), "Color", function(theme)
         local tone = base(theme)
+        if self.Flat then return ColorSequence.new(tone) end
         return ColorSequence.new(tone:Lerp(white, 0.05), tone:Lerp(Color3.new(), 0.04))
     end)
     local glyph = math.floor(size * 0.31 + 0.5) * 2
@@ -787,6 +807,7 @@ end
 local function edgeStroke(window, shape, side, reachShare, bright, faint)
     local stroke = create("UIStroke", {Thickness = 1.2, BorderStrokePosition = Enum.BorderStrokePosition.Inner}, shape)
     window:_bind(stroke, "Color", "Rim")
+    window:_bind(stroke, "Enabled", function() return not window.Flat end)
     local gradient = create("UIGradient", {}, stroke)
     local reach = 1
     local function paint(theme)
@@ -834,9 +855,16 @@ function Window:_edge(shape)
     }
 end
 
-function Window:_glassColor(theme)
-    return self.Tinted and theme.Glass:Lerp(theme.Accent, theme.Dark and 0.22 or 0.14) or theme.Glass
+-- Without Liquid Glass everything is one plain colour. What floats above the page keeps its shadow and
+-- looks like a card, everything else is a little darker than the window.
+function Window:_glassColor(theme, floats)
+    local color = theme.Glass
+    if self.Flat then color = floats and theme.Card or theme.Window:Lerp(theme.Fill, 0.7) end
+    return self.Tinted and color:Lerp(theme.Accent, theme.Dark and 0.22 or 0.14) or color
 end
+
+-- Whether panels are opaque: on weak devices and without Liquid Glass.
+function Window:_isSolid() return self.Reduced or self.Flat end
 
 -- Frosted ("regular") glass. Roblox cannot sample what is behind a frame, so Capture()
 -- redraws our own UI as blurred UIShadows inside the panel, under a 75 % tint.
@@ -855,9 +883,10 @@ function Window:_glass(props, radius, parent, flat)
     corner(group, radius)
     glass.Backdrop = create("Frame", {Name = "Backdrop", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, group)
     local tint = create("Frame", {Name = "Tint", Size = UDim2.fromScale(1, 1), ZIndex = 2}, group)
-    self:_bind(tint, "BackgroundColor3", function(theme) return self:_glassColor(theme) end)
+    local floats = props.Name == "Menu"
+    self:_bind(tint, "BackgroundColor3", function(theme) return self:_glassColor(theme, floats) end)
     if flat then corner(tint, radius) end
-    self:_bind(tint, "BackgroundTransparency", function() return self.Reduced and 0 or 1 - Library.GlassOpacity end)
+    self:_bind(tint, "BackgroundTransparency", function() return self:_isSolid() and 0 or 1 - Library.GlassOpacity end)
     -- Text stays outside the CanvasGroup, which would soften it.
     local clip = create("Frame", {Name = "Clip", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 5}, holder)
     glass.Content = create("Frame", {Name = "Content", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, clip)
@@ -865,7 +894,7 @@ function Window:_glass(props, radius, parent, flat)
     local rim = create("Frame", {Name = "Rim", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4}, holder)
     corner(rim, radius)
     glass.Strokes = self:_edge(rim)
-    glass.Shadow.Enabled = not self.Reduced or props.Name == "Menu"
+    glass.Shadow.Enabled = floats or not self:_isSolid()
     glass.Holder, glass.Group, glass.Tint = holder, group, tint
     holder.Parent = parent
     return glass
@@ -880,7 +909,7 @@ local UNSTYLED = Color3.fromRGB(163, 162, 165)
 -- Fills a glass backdrop with blurred copies of everything visible in `source` that touches the region.
 function Window:_capture(backdrop, source, origin, size, blur, scale, foreign)
     backdrop:ClearAllChildren()
-    if self.Reduced then return end
+    if self:_isSolid() then return end
     scale = scale or self:_scale()
     local low, high = origin - Vector2.one * blur * 2, origin + size * scale + Vector2.one * blur * 2
     local order = 0
@@ -987,15 +1016,18 @@ end
 
 local DAY_SKY, NIGHT_SKY = Color3.fromRGB(110, 195, 235), Color3.fromRGB(18, 24, 44)
 
+local Lighting = service("Lighting")
+local worldRay = RaycastParams.new()
+worldRay.FilterType = Enum.RaycastFilterType.Exclude
+
 -- The colour of the 3D world at a point of the screen. Invisible parts are looked through.
 local function worldColor(x, y)
-    local time = service("Lighting").ClockTime
+    local time = Lighting.ClockTime
     local night = time < 6 or time > 18
     local ray = workspace.CurrentCamera:ViewportPointToRay(x, y)
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
+    worldRay.FilterDescendantsInstances = {}
     for _ = 1, 4 do
-        local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000, worldRay)
         if not hit then break end
         if hit.Instance:IsA("Terrain") or hit.Instance.Transparency < 0.7 then
             local ok, color = pcall(function()
@@ -1004,7 +1036,7 @@ local function worldColor(x, y)
             if not ok then break end
             return night and color:Lerp(Color3.new(), 0.6) or color
         end
-        params:AddToFilter(hit.Instance)
+        worldRay:AddToFilter(hit.Instance)
     end
     return night and NIGHT_SKY or DAY_SKY
 end
@@ -1181,7 +1213,14 @@ function Window:_thumb(parent, describe, switch)
         thumb.width = lerp(restWidth, LENS_W, press) * (1 + thumb.stretch)
         thumb.height = lerp(restHeight, LENS_H, press) * (1 - thumb.stretch * 1.2)
         if switch then
-            holder.Position = UDim2.fromScale(thumb.x / 64, switch.height / 2 / 28)
+            local x = thumb.x
+            if self.Flat and press < 0.01 then
+                -- A flat thumb never leaves the track: going too far presses it against the end.
+                local half = restWidth / 2
+                local left, right = math.max(x - half, 0), math.min(x + half, switch.width)
+                x, thumb.width = (left + right) / 2, right - left
+            end
+            holder.Position = UDim2.fromScale(x / 64, switch.height / 2 / 28)
             holder.Size = UDim2.fromScale(thumb.width / 64, thumb.height / 28)
         else
             local width, area = describe().width, 36
@@ -1192,15 +1231,12 @@ function Window:_thumb(parent, describe, switch)
         if amount > 0.01 then
             if not strokes then buildRim() end
             if not lens then buildLens() end
-            for _, item in ipairs(strokes) do
-                item.frame.Visible = true
-                item.stroke.Transparency = 1 - amount
-            end
+            for _, item in ipairs(strokes) do item.stroke.Transparency = 1 - amount end
             pendingLenses[thumb] = true
         elseif lens and thumb.press.target == 0 then
             lens.group:Destroy()
-            lens = nil
-            for _, item in ipairs(strokes) do item.frame.Visible = false end
+            for _, item in ipairs(strokes) do item.frame:Destroy() end
+            lens, strokes = nil, nil
         end
     end
 
@@ -1213,15 +1249,21 @@ function Window:_thumb(parent, describe, switch)
     end)
     function thumb.move(x, velocity)
         if switch then thumb.progress = (x - switch.low) / (switch.high - switch.low) else thumb.x = x end
-        if velocity then
+        if velocity and not self.Flat then
             thumb.jelly.velocity += math.clamp((math.abs(velocity) - math.abs(lastVelocity)) / 260, -1, 1)
             lastVelocity = velocity
             thumb.jelly:To(0)
         end
         thumb.render()
     end
-    function thumb.down() thumb.press:To(1, switch and 0.22 or 0.4, switch and 0.68 or 0.6) end
-    function thumb.up() lastVelocity = 0; thumb.press:To(0, switch and 0.3 or 0.6, switch and 0.8 or 0.7) end
+    function thumb.down()
+        if not self.Flat then thumb.press:To(1, switch and 0.22 or 0.4, switch and 0.68 or 0.6) end
+    end
+    function thumb.up()
+        lastVelocity = 0
+        if thumb.press.value == 0 and thumb.press.target == 0 then return end
+        thumb.press:To(0, switch and 0.3 or 0.6, switch and 0.8 or 0.7)
+    end
     thumb.Holder = holder
     return thumb
 end
@@ -1259,14 +1301,19 @@ function Window:_drag(handle, begin, move, finish, sideways)
             if ended ~= input and not (input.UserInputType == Enum.UserInputType.MouseButton1 and ended.UserInputType == input.UserInputType) then return end
             moving:Disconnect()
             ending:Disconnect()
-            self.ActiveInput = nil
+            self.ActiveInput, self.DragConnections = nil, nil
             if ignored or self.Destroyed then return end
             if undecided then begin(input) end
             if finish then finish() end
         end)
-        table.insert(self.Connections, moving)
-        table.insert(self.Connections, ending)
+        self.DragConnections = {moving, ending}
     end)
+end
+
+function Window:_disconnect()
+    for _, connection in ipairs(self.Connections) do connection:Disconnect() end
+    for _, connection in ipairs(self.DragConnections or {}) do connection:Disconnect() end
+    self.Connections, self.DragConnections = {}, nil
 end
 
 -- The "Auto" theme: light or dark as last chosen in a key prompt, otherwise like Roblox itself. Roblox has
@@ -1310,7 +1357,7 @@ end
 local function newBase(options)
     local base = setmetatable({
         Title = options.Title or "SilenceUI", Folder = options.Folder or "SilenceUI",
-        Connections = {}, Bindings = {}, Fades = setmetatable({}, {__mode = "k"}),
+        Connections = {}, Bindings = {}, Flat = options.LiquidGlass == false,
         Accent = options.Accent, Tinted = false, Greetings = options.Greetings, Banners = {},
         Quality = options.Quality or "Auto", Reduced = options.Quality == "Low",
         Logo = Library:GetImage(options.Logo), LogoColor = options.LogoBackground or Color3.new(),
@@ -1352,8 +1399,9 @@ function Library:CreateWindow(options)
     window.Keywords = options.Keywords or {}
 
     -- What the player chose under Appearance comes first, then the script's theme, then "Auto".
-    local chosen = window:_savedValues()["SilenceUI/Theme"]
-    if chosen then window:SetTheme(chosen) end
+    local chosen = window:_savedValues()
+    if chosen["SilenceUI/Theme"] then window:SetTheme(chosen["SilenceUI/Theme"]) end
+    if chosen["SilenceUI/LiquidGlass"] ~= nil then window.Flat = chosen["SilenceUI/LiquidGlass"] == false end
 
     if options.Translations then Library:AddTranslations(options.Translations) end
     window.Clock = window:GetStart().clock or options.Clock or "Auto"
@@ -1383,6 +1431,8 @@ function Library:CreateWindow(options)
     window:_buildResize()
     window:_buildHomeBar()
     window:_buildIcon(options)
+
+    window:_showShadows()
 
     window.Overlay = create("Frame", {Name = "Overlay", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 80}, root)
 
@@ -1414,6 +1464,7 @@ function Library:CreateWindow(options)
         end)
     end
     table.insert(Library.Windows, window)
+    Library:_startCleaner()
     return window
 end
 
@@ -1692,7 +1743,9 @@ function Window:_pressable(holder, amount, callback)
     local zoom = create("UIScale", {}, holder)
     local spring = newSpring(1, 0.3, 0.65, function(value) zoom.Scale = value end)
     local hit = create("TextButton", {Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20}, holder)
-    self:_connect(hit.InputBegan, function(input) if isPress(input) then spring:To(1 + amount) end end)
+    self:_connect(hit.InputBegan, function(input)
+        if isPress(input) then spring:To(self.Flat and 1 - amount / 2 or 1 + amount) end
+    end)
     self:_connect(hit.InputEnded, function(input)
         if isPress(input) or input.UserInputType == Enum.UserInputType.MouseMovement then spring:To(1) end
     end)
@@ -2809,9 +2862,10 @@ function Section:Switch(options)
     thumb.move(travel.value)
     window.SwitchThumbs[thumb] = true
 
+    -- Without Liquid Glass the thumb goes a little too far and comes back.
     local function show(value)
         on:To(value and 1 or 0)
-        travel:To(value and MAX_X or MIN_X)
+        travel:To(value and MAX_X or MIN_X, window.Flat and 0.34 or 0.42, window.Flat and 0.5 or 1)
     end
     function element:Set(value, silent)
         value = value == true
@@ -2846,7 +2900,6 @@ function Section:Switch(options)
         on:To(shown and 1 or 0)
     end, function()
         window:_activePage().ScrollingEnabled = true
-        travel.response = 0.42
         if moved then commit(shown) else commit(not element.Value) end
         -- A quick tap still shows the lens: grow, slide, shrink.
         task.delay(math.max(0, 0.16 - (os.clock() - began)), thumb.up)
@@ -2917,6 +2970,10 @@ function Section:Slider(options)
     end
     local travel = newSpring(0, 0.35, 1, function(value, velocity) place(value, velocity * trackSize().X) end, 0.0005)
     window:_connect(area:GetPropertyChangedSignal("AbsoluteSize"), function() place(travel.value) end)
+    -- Without Liquid Glass the slider moves at once.
+    local function slide(ratio, response)
+        if window.Flat then travel:Snap(ratio) else travel:To(ratio, response, 1) end
+    end
 
     local fine = options.Fine
     if fine and fine.Min <= low and fine.Max >= high then step, fine = fine.Step or 1, nil end
@@ -2955,7 +3012,7 @@ function Section:Slider(options)
         value = quantise(value)
         local changed = value ~= self.Value
         write(value)
-        travel:To(toRatio(value), 0.35, 1)
+        slide(toRatio(value), 0.35)
         if changed and not silent then fire(options.Callback, value) end
     end
 
@@ -2967,7 +3024,7 @@ function Section:Slider(options)
         -- Grabbing the thumb keeps its offset; touching the track jumps there.
         from = math.abs(x - thumb.x) < 26 and travel.value or math.clamp((x - THUMB_W / 2) / (trackSize().X - THUMB_W), 0, 1)
         thumb.down()
-        travel:To(from, 0.12, 1)
+        slide(from, 0.12)
         local value = quantise(fromRatio(from))
         if value ~= element.Value then
             write(value)
@@ -2975,7 +3032,7 @@ function Section:Slider(options)
         end
     end, function(delta)
         local position = math.clamp(from + delta.X / window:_scale() / (trackSize().X - THUMB_W), 0, 1)
-        travel:To(position, 0.09, 1)
+        slide(position, 0.09)
         local value = quantise(fromRatio(position))
         if value ~= element.Value then
             write(value)
@@ -2983,7 +3040,7 @@ function Section:Slider(options)
         end
     end, function()
         window:_activePage().ScrollingEnabled = true
-        travel:To(toRatio(element.Value), 0.3, 1)
+        slide(toRatio(element.Value), 0.3)
         thumb.up()
         if element.Value ~= before then window:_record(element) end
     end, true)
@@ -3257,7 +3314,7 @@ function Window:_showBanner(banner, options)
     local lines = 0
     if message ~= "" then
         local ok, bounds = pcall(function()
-            return TextService:GetTextBoundsAsync(create("GetTextBoundsParams", {Text = message, Font = font(), Size = 14, Width = textRoom}))
+            return measureText(message, 14, textRoom)
         end)
         lines = math.clamp(math.ceil((ok and bounds.Y or 17) / 17 - 0.2), 1, 4)
     end
@@ -3278,8 +3335,8 @@ function Window:_showBanner(banner, options)
     local backdrop = create("Frame", {Name = "Backdrop", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, group)
     local tint = create("Frame", {Name = "Tint", Size = UDim2.fromScale(1, 1), ZIndex = 2}, group)
     local paintWorld = self:_worldBlur(world, Vector2.new(BANNER, height), scale)
-    self:_bind(tint, "BackgroundColor3", function(theme) return self:_glassColor(theme) end)
-    self:_bind(tint, "BackgroundTransparency", function() return self.Reduced and 0 or 1 - BANNER_OPACITY end)
+    self:_bind(tint, "BackgroundColor3", function(theme) return self:_glassColor(theme, true) end)
+    self:_bind(tint, "BackgroundTransparency", function() return self:_isSolid() and 0 or 1 - BANNER_OPACITY end)
     create("UIShadow", {BlurRadius = UDim.new(0, 28), Offset = UDim2.fromOffset(0, 8), Color = Color3.new(), Transparency = 0.72}, holder)
     self:_edge(holder)
 
@@ -3323,7 +3380,7 @@ function Window:_showBanner(banner, options)
     local restX, captured = phone and viewport.X / 2 or viewport.X - BANNER * scale / 2 - 16, Vector2.zero
     function banner.capture(y)
         captured = Vector2.new(restX, y)
-        if self.Reduced then return backdrop:ClearAllChildren() end
+        if self:_isSolid() then return backdrop:ClearAllChildren() end
         local origin = self.Gui.AbsolutePosition + captured - Vector2.new(BANNER * scale / 2, 0)
         local sources = self:_gameInterface()
         if not self.Minimized and not self.Morphing then table.insert(sources, self.Root) end
@@ -3350,8 +3407,8 @@ function Window:_showBanner(banner, options)
     while #self.Banners > MAX_BANNERS do self.Banners[#self.Banners].Dismiss() end
 
     task.spawn(function()
-        while task.wait(0.1) and holder.Parent and not self.Destroyed do
-            if not self.Reduced then paintWorld(captured, 0.4) end
+        while task.wait(0.1) and holder.Parent and not banner.closing and not self.Destroyed do
+            if not self:_isSolid() then paintWorld(captured, 0.4) end
         end
     end)
 
@@ -3520,7 +3577,7 @@ function Library:CreateKeyPrompt(options)
     local function close(finished)
         if prompt.Destroyed then return end
         prompt.Destroyed = true
-        for _, connection in ipairs(prompt.Connections) do connection:Disconnect() end
+        prompt:_disconnect()
         box:ReleaseFocus(false)
         for _, banner in ipairs(prompt.Banners) do banner.holder.Visible = false end
         local from = prompt.Zoom.Scale
@@ -3613,24 +3670,32 @@ end
 
 ---------------------------------------------------------------- themes at runtime
 
+-- All colours change together, driven by one spring.
 function Window:_repaint()
+    -- A newer theme change replaces a fade that is still running.
+    if self.Fade then self.Fade:Stop() end
+    local changes = {}
     for object, list in pairs(self.Bindings) do
         for property, token in pairs(list) do
-            -- A newer theme change replaces a fade that is still running.
-            local fades = self.Fades[object]
-            if fades and fades[property] then fades[property]:Stop() end
             local value = type(token) == "function" and token(self.Theme) or self.Theme[token]
             local from = object[property]
             if typeof(value) == "Color3" and typeof(from) == "Color3" and from ~= value then
-                local fade = newSpring(0, 0.35, 1, function(amount) object[property] = from:Lerp(value, math.clamp(amount, 0, 1)) end)
-                self.Fades[object] = fades or {}
-                self.Fades[object][property] = fade
-                fade:To(1)
+                table.insert(changes, {object, property, from, value, token})
             else
                 object[property] = value
             end
         end
     end
+    self.Fade = #changes > 0 and newSpring(0, 0.35, 1, function(amount)
+        amount = math.clamp(amount, 0, 1)
+        for _, change in ipairs(changes) do
+            local object, property, from, value, token = table.unpack(change)
+            -- Something that was destroyed or given another colour meanwhile is left alone.
+            local list = self.Bindings[object]
+            if list and list[property] == token then object[property] = from:Lerp(value, amount) end
+        end
+    end) or nil
+    if self.Fade then self.Fade:To(1, nil, nil, function() self.Fade = nil end) end
     if self._refreshSearch then task.delay(0.5, self._refreshSearch) end
 end
 
@@ -3639,10 +3704,27 @@ function Window:_reduce(reduced)
     if self.Destroyed or self.Reduced == reduced then return end
     self.Reduced = reduced
     self:_closeMenu()
-    for _, object in ipairs(self.Root:GetDescendants()) do
-        if object:IsA("UIShadow") and object.Name ~= "ThumbShadow" then object.Enabled = not reduced end
-    end
+    self:_showShadows()
     self:_repaint()
+end
+
+function Window:_showShadows()
+    local shown = not self:_isSolid()
+    for _, object in ipairs(self.Root:GetDescendants()) do
+        if object:IsA("UIShadow") and object.Name ~= "ThumbShadow" then object.Enabled = shown end
+    end
+end
+
+-- Off makes everything flat: plain colours without blur, light edges and lenses.
+function Window:SetLiquidGlass(on)
+    local flat = on == false
+    if self.Destroyed or self.Flat == flat then return end
+    self.Flat = flat
+    self:_closeMenu()
+    self:_showShadows()
+    if self._nameTint then self._nameTint() end
+    self:_repaint()
+    self:_stackBanners()
 end
 
 -- "Auto" (default) reduces effects by itself when animations run slowly, "High" and "Low" are fixed.
@@ -3660,8 +3742,16 @@ function Window:SetTheme(name)
     self:_repaint()
     return true
 end
-function Window:SetAccent(color) self.Accent = color self:_repaint() end
-function Window:SetTinted(tinted) self.Tinted = tinted == true self:_repaint() end
+function Window:SetAccent(color)
+    if self.Accent == color then return end
+    self.Accent = color
+    self:_repaint()
+end
+function Window:SetTinted(tinted)
+    if self.Tinted == (tinted == true) then return end
+    self.Tinted = tinted == true
+    self:_repaint()
+end
 
 ---------------------------------------------------------------- files
 
@@ -3928,7 +4018,15 @@ function Window:AddAppearanceTab()
         self:SetStart("clock", clocks[name])
     end})
     look:Dropdown({Title = "Effects", Values = {"Auto", "High", "Low"}, Default = self.Quality, Flag = "SilenceUI/Effects", Save = true, Callback = function(value) self:SetQuality(value) end})
+    look:Switch({Title = "Liquid Glass", Default = not self.Flat, Flag = "SilenceUI/LiquidGlass", Save = true, Callback = function(value) self:SetLiquidGlass(value) end})
     look:Switch({Title = "Tinted Glass", Flag = "SilenceUI/Tinted", Save = true, Callback = function(value) self:SetTinted(value) end})
+    local tint = look.Rows[#look.Rows]
+    function self._nameTint()
+        local title = self.Flat and "Tinted Elements" or "Tinted Glass"
+        tint.Search = {title, ""}
+        self:_say(tint.Label, "Text", title)
+    end
+    self._nameTint()
     return tab
 end
 
@@ -4048,12 +4146,50 @@ end
 
 ---------------------------------------------------------------- cleanup
 
+-- Lets go of everything that is only kept to be faster and can be made again: measured texts, translated
+-- texts, prepared search words, unused icons and connections of controls that are gone.
+-- It also forgets objects that were destroyed. Runs by itself every minute while a window is open. Lua frees the memory on its next collection.
+local CLEAN_SECONDS = 60
+
+function Library:Clean()
+    iconPack = nil
+    table.clear(textWidths)
+    self._finished = {}
+    local searching = false
+    for _, window in ipairs(self.Windows) do
+        searching = searching or window.Searching
+        local kept = {}
+        for _, connection in ipairs(window.Connections) do
+            if connection.Connected then table.insert(kept, connection) end
+        end
+        window.Connections = kept
+        for object in pairs(window.Bindings) do
+            if not object:IsDescendantOf(window.Gui) then window.Bindings[object] = nil end
+        end
+    end
+    if searching then return end
+    table.clear(prepared)
+    table.clear(wordCodes)
+    self._foreign = {}
+end
+
+function Library:_startCleaner()
+    if self.Cleaner then return end
+    self.Cleaner = task.spawn(function()
+        repeat
+            task.wait(CLEAN_SECONDS)
+            self:Clean()
+        until #self.Windows == 0
+        self.Cleaner = nil
+    end)
+end
+
 function Window:Destroy()
     if self.Destroyed then return end
     self.Destroyed = true
     self:StopMacro()
     self.Recording = nil
-    for _, connection in ipairs(self.Connections) do connection:Disconnect() end
+    self:_disconnect()
     pcall(task.cancel, self.ClockThread)
     local index = table.find(Library.Windows, self)
     if index then table.remove(Library.Windows, index) end
