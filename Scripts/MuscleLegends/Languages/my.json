@@ -1,7 +1,8 @@
 {
     "Stats": "စာရင်းအင်း",
     "Preferences": "ရွေးချယ်မှု",
-    "Automation": "အလိုအလျောက်လုပ်ဆောင်ချက်",
+    "Farming": "Farm",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "ဒါဖွင့်ထားသရွေ့ Rebirth မလုပ်ပါ။ \"ရွေးချယ်မှု\" မှာ ပိတ်နိုင်ပါတယ်။",
     "Fast Farming (Packs)": "အမြန် Farm (Packs)",
     "Killing": "သတ်ခြင်း",
     "Bosses": "Boss များ",

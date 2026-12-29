@@ -1,7 +1,8 @@
 {
     "Stats": "Статистика",
     "Preferences": "Настройки",
-    "Automation": "Автоматизация",
+    "Farming": "Фарм",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Пока это включено, Rebirths не будет. Отключить можно во вкладке «Настройки».",
     "Fast Farming (Packs)": "Быстрый фарм (Packs)",
     "Killing": "Убийства",
     "Bosses": "Боссы",

@@ -1,7 +1,8 @@
 {
     "Stats": "스탯",
     "Preferences": "표시 설정",
-    "Automation": "자동",
+    "Farming": "파밍",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "이 기능이 켜져 있으면 Rebirth하지 않아요. \"표시 설정\"에서 끌 수 있어요.",
     "Fast Farming (Packs)": "빠른 파밍 (Packs)",
     "Killing": "킬",
     "Bosses": "보스",

@@ -1,7 +1,8 @@
 {
     "Stats": "Statisztikák",
     "Preferences": "Beállítások",
-    "Automation": "Automatizálás",
+    "Farming": "Farmolás",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Amíg ez be van kapcsolva, nem lesz rebirth. A(z) „Beállítások” fülön kapcsolhatod ki.",
     "Fast Farming (Packs)": "Gyors farmolás (Packs)",
     "Killing": "Ölés",
     "Bosses": "Bossok",

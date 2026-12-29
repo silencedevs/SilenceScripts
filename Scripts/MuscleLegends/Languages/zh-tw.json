@@ -1,7 +1,8 @@
 {
     "Stats": "數據",
     "Preferences": "偏好設定",
-    "Automation": "自動",
+    "Farming": "掛機",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "開啟此選項時不會 Rebirth。你可以在「偏好設定」中關閉它。",
     "Fast Farming (Packs)": "快速刷怪 (Packs)",
     "Killing": "擊殺",
     "Bosses": "王",

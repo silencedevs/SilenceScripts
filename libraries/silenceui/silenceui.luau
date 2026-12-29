@@ -2577,7 +2577,7 @@ end
 ---------------------------------------------------------------- tabs and sections
 
 function Window:Tab(options)
-    local tab = setmetatable({Window = self, Title = options.Title or "Tab", Sections = {}}, Tab)
+    local tab = setmetatable({Window = self, Title = options.Title or "Tab", Flag = options.Flag or options.Title or "Tab", Sections = {}}, Tab)
     local row = create("TextButton", {Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = #self.Tabs, BackgroundTransparency = 1}, self.TabList)
     corner(row)
     self:_bind(row, "BackgroundColor3", "Hover")
@@ -2736,6 +2736,7 @@ end
 ---------------------------------------------------------------- elements
 
 -- Every element gets a flag, so configs and macros work without extra code. Flag = false opts out.
+-- A tab that got a new title keeps its old one as Flag, so that saved configs still fit.
 -- Save = true is for personal settings: what the player chooses is remembered by itself and comes back on
 -- every start. Such elements are not part of configs.
 function Section:_register(options, element, kind)
@@ -2743,7 +2744,7 @@ function Section:_register(options, element, kind)
     self.Window.LastElement = os.clock()
     if options.Flag == false then return element end
     local window = self.Window
-    local base = options.Flag or table.concat({self.Tab.Title, self.Title or "", options.Title or kind}, "/")
+    local base = options.Flag or table.concat({self.Tab.Flag, self.Title or "", options.Title or kind}, "/")
     local flag, index = base, 1
     while window.Flags[flag] do
         index += 1
@@ -3826,13 +3827,15 @@ function Window:_apply(values, filter)
     end
 end
 
-function Window:SaveConfig(name)
+function Window:_configValues()
     local values = {}
     for flag, element in pairs(self.Flags) do
         if element.Kind ~= "Button" and not element.Save then values[flag] = element.Value end
     end
-    return self:_write("configs", name, {version = 1, values = values})
+    return values
 end
+
+function Window:SaveConfig(name) return self:_write("configs", name, {version = 1, values = self:_configValues()}) end
 
 function Window:LoadConfig(name)
     local data = self:_read("configs", name)
@@ -3844,6 +3847,28 @@ end
 function Window:DeleteConfig(name) return self:_delete("configs", name) end
 
 function Window:ListConfigs() return self:_list("configs") end
+
+---------------------------------------------------------------- session
+
+-- Carries everything that is switched on over to the next server, for scripts that reconnect by themselves.
+function Window:SaveSession()
+    return self:_write("start", "session", {version = 1, user = Players.LocalPlayer.UserId, time = os.time(), values = self:_configValues()})
+end
+
+-- Only counts when it was saved within the given seconds, so a normal start stays a normal start.
+function Window:RestoreSession(seconds)
+    local data = self:_read("start", "session")
+    self:_delete("start", "session")
+    if not data or type(data.values) ~= "table" or data.user ~= Players.LocalPlayer.UserId then return false end
+    if type(data.time) ~= "number" or os.time() - data.time > seconds then return false end
+    task.spawn(function()
+        if not self:_waitForStart() then return end
+        -- A config that loads on start goes first.
+        task.wait(0.5)
+        self:_apply(data.values, function(element) return not element.Save end)
+    end)
+    return true
+end
 
 ---------------------------------------------------------------- remembered settings
 

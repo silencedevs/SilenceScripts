@@ -1,7 +1,8 @@
 {
     "Stats": "Statistika",
     "Preferences": "Nastavitve",
-    "Automation": "Avtomatizacija",
+    "Farming": "Farmanje",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Dokler je to vklopljeno, ne bo rebirthov. Izklopiš lahko v zavihku »Nastavitve«.",
     "Fast Farming (Packs)": "Hitro farmanje (Packs)",
     "Killing": "Ubijanje",
     "Bosses": "Bossi",

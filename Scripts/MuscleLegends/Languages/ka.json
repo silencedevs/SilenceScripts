@@ -1,7 +1,8 @@
 {
     "Stats": "სტატისტიკა",
     "Preferences": "პარამეტრები",
-    "Automation": "ავტომატიზაცია",
+    "Farming": "ფარმი",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "სანამ ეს ჩართულია, rebirth არ მოხდება. გამორთვა შეგიძლია აქ: „პარამეტრები“.",
     "Fast Farming (Packs)": "სწრაფი ფარმი (Packs)",
     "Killing": "მკვლელობა",
     "Bosses": "ბოსები",

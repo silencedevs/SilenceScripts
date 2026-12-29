@@ -1,7 +1,8 @@
 {
     "Stats": "සංඛ්‍යාලේඛන",
     "Preferences": "මනාප",
-    "Automation": "ස්වයංක්‍රියකරණය",
+    "Farming": "ෆාම් කිරීම",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "මෙය සක්‍රියව තිබෙන තෙක් Rebirth වන්නේ නැහැ. \"මනාප\" තුළින් එය අක්‍රිය කළ හැකියි.",
     "Fast Farming (Packs)": "වේගවත් ෆාම් කිරීම (Packs)",
     "Killing": "මරාගැනීම",
     "Bosses": "බොස්",

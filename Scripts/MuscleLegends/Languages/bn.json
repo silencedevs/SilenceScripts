@@ -1,7 +1,8 @@
 {
     "Stats": "পরিসংখ্যান",
     "Preferences": "পছন্দ",
-    "Automation": "অটোমেশন",
+    "Farming": "ফার্মিং",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "এটি চালু থাকলে Rebirth হবে না। \"পছন্দ\" থেকে এটি বন্ধ করতে পারো।",
     "Fast Farming (Packs)": "দ্রুত ফার্মিং (Packs)",
     "Killing": "কিলিং",
     "Bosses": "বস",

@@ -1,7 +1,8 @@
 {
     "Stats": "İstatistik",
     "Preferences": "Tercihler",
-    "Automation": "Otomasyon",
+    "Farming": "Farm",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Bu açıkken rebirth yapılmaz. \"Tercihler\" sekmesinden kapatabilirsin.",
     "Fast Farming (Packs)": "Hızlı Farm (Packs)",
     "Killing": "Öldürme",
     "Bosses": "Bosslar",

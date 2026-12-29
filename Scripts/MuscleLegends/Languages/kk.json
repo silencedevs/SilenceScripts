@@ -1,7 +1,8 @@
 {
     "Stats": "Статистика",
     "Preferences": "Баптаулар",
-    "Automation": "Автоматтандыру",
+    "Farming": "Фарм",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Бұл қосулы тұрғанда rebirth болмайды. Оны «Баптаулар» бөлімінде өшіре аласың.",
     "Fast Farming (Packs)": "Жылдам фарм (Packs)",
     "Killing": "Жою",
     "Bosses": "Босстар",

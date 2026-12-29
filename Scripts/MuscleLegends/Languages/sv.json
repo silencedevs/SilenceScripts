@@ -1,7 +1,8 @@
 {
     "Stats": "Statistik",
     "Preferences": "Inställningar",
-    "Automation": "Automatik",
+    "Farming": "Farm",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Du gör inga rebirths så länge det här är på. Du kan stänga av det under \"Inställningar\".",
     "Fast Farming (Packs)": "Snabb farm (Packs)",
     "Killing": "Killa",
     "Bosses": "Bossar",

@@ -1,7 +1,8 @@
 {
     "Stats": "Statistiky",
     "Preferences": "Nastavení",
-    "Automation": "Automatizace",
+    "Farming": "Farmení",
+    "You will not rebirth while this is on. You can turn it off in Preferences.": "Dokud je to zapnuté, žádný rebirth neproběhne. Vypnout to můžeš v záložce „Nastavení“.",
     "Fast Farming (Packs)": "Rychlé farmení (Packs)",
     "Killing": "Zabíjení",
     "Bosses": "Bossové",

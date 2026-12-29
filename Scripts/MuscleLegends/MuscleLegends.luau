@@ -3,7 +3,7 @@ local LINKS = {
     Discord = "https://discord.gg/9eFf93Kg8D",
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
-local VERSION = "5.0.1"
+local VERSION = "5.0.2"
 
 local COLORS = {
     Blue = Color3.fromHex("0088FF"),
@@ -22,6 +22,7 @@ local Services = {
     HttpService = game:GetService("HttpService"),
     Lighting = game:GetService("Lighting"),
     LinkingService = game:GetService("LinkingService"),
+    NetworkClient = game:GetService("NetworkClient"),
     Players = game:GetService("Players"),
     ReplicatedStorage = game:GetService("ReplicatedStorage"),
     RunService = game:GetService("RunService"),
@@ -785,13 +786,13 @@ Modules.Tracker.Stats = {
     {
         Title = "Strength",
         Icon = "biceps-flexed",
-        Color = COLORS.Orange,
+        Color = COLORS.Yellow,
         Object = PlayerData.Leaderstats:WaitForChild("Strength"),
     },
     {
         Title = "Rebirths",
         Icon = "refresh-cw",
-        Color = COLORS.Green,
+        Color = COLORS.Orange,
         Object = PlayerData.Leaderstats:WaitForChild("Rebirths"),
     },
     {
@@ -803,7 +804,7 @@ Modules.Tracker.Stats = {
     {
         Title = "Agility",
         Icon = "zap",
-        Color = COLORS.Yellow,
+        Color = COLORS.Green,
         Object = LocalPlayer:WaitForChild("Agility"),
     },
     {
@@ -815,19 +816,19 @@ Modules.Tracker.Stats = {
     {
         Title = "Kills",
         Icon = "swords",
-        Color = COLORS.Red,
+        Color = COLORS.Purple,
         Object = PlayerData.Leaderstats:WaitForChild("Kills"),
     },
     {
         Title = "Good Karma",
         Icon = "hand-heart",
-        Color = COLORS.Green,
+        Color = COLORS.Cyan,
         Object = LocalPlayer:WaitForChild("goodKarma"),
     },
     {
         Title = "Evil Karma",
         Icon = "skull",
-        Color = COLORS.Purple,
+        Color = COLORS.Red,
         Object = LocalPlayer:WaitForChild("evilKarma"),
     },
     {
@@ -1460,6 +1461,9 @@ end
 local RECONNECT = {
     Delay = 10,
     Retry = 30,
+    DropSeconds = 2,
+    ResumeSeconds = 180,
+    Queued = `if not game:IsLoaded() then game.Loaded:Wait() end task.wait(5) if not getgenv().SilenceMuscleLegends then loadstring(game:HttpGet("{LINKS.Root}Loader/Loader.luau"))() end`,
 }
 
 Modules.Reconnect.Scope = Scope.new(Root)
@@ -1485,7 +1489,16 @@ function Modules.Reconnect:ParseLink()
     return nil, false
 end
 
+function Modules.Reconnect:Queue()
+    local queue = queue_on_teleport or queueonteleport
+    if not self.IsQueued and type(queue) == "function" then
+        self.IsQueued = pcall(queue, RECONNECT.Queued)
+    end
+end
+
 function Modules.Reconnect:Join()
+    self:Remember()
+    self:Queue()
     local url = self:ParseLink()
     if url and Modules.Errors:Guard("Private Server Link", Services.LinkingService.OpenUrl, Services.LinkingService, url) then
         return
@@ -1519,9 +1532,15 @@ function Modules.Reconnect:SetEnabled(enabled)
     self.Scope:Clean()
     self.Active = false
     if enabled then
-        Modules.Errors:Guard("Auto Reconnect", function()
+        pcall(function()
             self.Scope:Connect(Services.GuiService.ErrorMessageChanged, function(message)
                 Modules.Errors:Guard("Auto Reconnect", self.Check, self, message)
+            end)
+        end)
+        Modules.Errors:Guard("Auto Reconnect", function()
+            self.Scope:Connect(Services.NetworkClient.ChildRemoved, function()
+                task.wait(RECONNECT.DropSeconds)
+                Modules.Errors:Guard("Auto Reconnect", self.Check, self, "Disconnected")
             end)
         end)
         Modules.Errors:Guard("Auto Reconnect", self.Check, self)
@@ -2388,6 +2407,8 @@ local TRAVEL = {
     RefusedSeconds = 60,
     LongestRefusal = 900,
     ListSeconds = 10,
+    WorthMoving = 1.5,
+    CheckSeconds = 1,
 }
 local SPECIAL_GYMS = {
     King = "Muscle King",
@@ -2585,19 +2606,29 @@ function Modules.Machines:FitsGym(entry, gym)
 end
 
 function Modules.Machines:Best(gym, exercise)
-    local current = self:Current()
+    local kept = self:Current() or self.Boarded
     local unlimited = Game:RepSpeed() >= 1
-    local best, bestScore
+    local best, bestScore, keptEntry, keptScore
     for _, entry in self:All() do
         local fitsExercise = exercise == PLACES.AnyExercise or entry.Exercise == exercise
         if fitsExercise and self:FitsGym(entry, gym) then
             local score = unlimited and entry.Gain or entry.Gain / entry.RepTime
-            local isBetter = not bestScore or score > bestScore or score == bestScore and entry.Model == current
-            if isBetter and self:IsUsable(entry) then
-                best = entry
-                bestScore = score
+            local isKept = entry.Model == kept
+            local isBetter = not bestScore or score > bestScore
+            if (isBetter or isKept) and self:IsUsable(entry) then
+                if isKept then
+                    keptEntry = entry
+                    keptScore = score
+                end
+                if isBetter then
+                    best = entry
+                    bestScore = score
+                end
             end
         end
+    end
+    if keptEntry and bestScore <= keptScore * TRAVEL.WorthMoving then
+        return keptEntry
     end
     return best
 end
@@ -3433,11 +3464,22 @@ function Modules.Farming:Train(entry, condition)
     end
 end
 
+function Modules.Farming:HasBetterMachine(entry)
+    if os.clock() < (self.ComparedAt or 0) + TRAVEL.CheckSeconds then
+        return false
+    end
+    self.ComparedAt = os.clock()
+    local best = Modules.Machines:Best(self:PickStation())
+    return best ~= nil and best.Model ~= entry.Model
+end
+
 function Modules.Farming:Grow(condition)
     self:WearStrengthPets()
     local entry = Modules.Machines:Board(self:PickStation())
     if entry then
-        self:Train(entry, condition)
+        self:Train(entry, function()
+            return (not condition or condition()) and not self:HasBetterMachine(entry)
+        end)
     end
 end
 
@@ -4614,6 +4656,7 @@ do
         EntryShare = 0.8,
         Slack = 30,
         RefusedPause = 60,
+        EntryAttempts = 3,
         StreamSeconds = 5,
         ChristmasHitSeconds = 1.2,
     }
@@ -4624,6 +4667,8 @@ do
         StuckDistance = 3,
         Limit = 500,
         Flat = Vector3.new(1, 0, 1),
+        Slope = 0.6,
+        DetourSeconds = 0.3,
     }
     local CHEST = {
         Share = 0.6,
@@ -4774,6 +4819,28 @@ do
         return false
     end
 
+    function Modules.Bosses:IsStarted(boss)
+        return self.Started ~= nil and self.Started.Model == boss.Model
+    end
+
+    function Modules.Bosses:ForgetDefeated()
+        local started = self.Started
+        if started and (not started.Model:IsDescendantOf(workspace) or started.Health() <= 0) then
+            self.Started = nil
+        end
+    end
+
+    function Modules.Bosses:IsBusy()
+        if not self.Job.Enabled and not (self.Job.IsWanted and self.Job.IsWanted()) then
+            return false
+        end
+        if os.clock() < (self.ChestUntil or 0) or self.OpensChests and #self:Chests() > 0 then
+            return true
+        end
+        local boss = self:Pick()
+        return boss ~= nil and self:IsStarted(boss)
+    end
+
     function Modules.Bosses:IsWorth(boss)
         if not self.Selected[boss.Title] or not self:CanEnter(boss.Map) then
             return false
@@ -4789,7 +4856,7 @@ do
         if power < info.PowerRequirement then
             return false
         end
-        if power >= self:PowerFor(info) or self.Target and self.Target.Model == boss.Model then
+        if power >= self:PowerFor(info) or self:IsStarted(boss) then
             return true
         end
         local hits = boss.Health() / math.min(power, info.DamageCap)
@@ -4797,14 +4864,16 @@ do
     end
 
     function Modules.Bosses:Pick()
+        self:ForgetDefeated()
         local best, bestRank
         for _, boss in self:All() do
             if self:IsWorth(boss) then
-                local isCurrent = self.Target and self.Target.Model == boss.Model
-                local rank = isCurrent and boss.Rank + 10 or boss.Rank
-                if not best or rank > bestRank then
+                if self:IsStarted(boss) then
+                    return boss
+                end
+                if not best or boss.Rank > bestRank then
                     best = boss
-                    bestRank = rank
+                    bestRank = boss.Rank
                 end
             end
         end
@@ -4875,6 +4944,25 @@ do
 
     function Modules.Bosses:Feet()
         return Modules.Character.Root.Position.Y - Modules.Character.Humanoid.HipHeight - Modules.Character.Root.Size.Y / 2
+    end
+
+    function Modules.Bosses:IsClear(boss, spot)
+        local root = Modules.Character.Root
+        local ignored = {
+            boss.Model,
+        }
+        for _, player in Services.Players:GetPlayers() do
+            table.insert(ignored, player.Character)
+        end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = ignored
+        params.RespectCanCollide = true
+        params.IgnoreWater = true
+        params.CollisionGroup = root.CollisionGroup
+        local way = (spot - root.Position) * WALK.Flat
+        local result = workspace:Spherecast(root.Position, root.Size.X / 2, way, params)
+        return not result or result.Normal.Y >= WALK.Slope
     end
 
     function Modules.Bosses:PlaceOn(ground)
@@ -5025,12 +5113,19 @@ do
         table.sort(options, function(first, second)
             return first.Score < second.Score
         end)
+        local blocked
         for _, option in options do
+            if blocked and option.Score >= DODGE.LatePenalty then
+                break
+            end
             if self:Ground(option.Spot, self:Feet()) then
-                return option.Spot
+                if self:IsClear(boss, option.Spot) then
+                    return option.Spot
+                end
+                blocked = blocked or option.Spot
             end
         end
-        return nil
+        return blocked
     end
 
     function Modules.Bosses:DodgeSpot(boss, center)
@@ -5041,6 +5136,7 @@ do
         local isHit = self:IsHit(attack, Modules.Character.Root.Position)
         if self.AttackSequence ~= attack.Sequence then
             self.AttackSequence = attack.Sequence
+            self.IsLeaving = false
             self.Exit = isHit and self:FindExit(boss, attack, center)
         elseif isHit and not self.Exit then
             self.Exit = self:FindExit(boss, attack, center)
@@ -5050,7 +5146,32 @@ do
         end
         local distance = self.Exit and self:DistanceTo(self.Exit) or 0
         local isTime = attack.Remaining < distance / math.max(Modules.Character.Humanoid.WalkSpeed, 1) + DODGE.Lead
+        if isTime and not self.IsLeaving then
+            self.IsLeaving = true
+            self.Exit = self:FindExit(boss, attack, center)
+        end
         return isTime and self.Exit or nil, false
+    end
+
+    function Modules.Bosses:Detour(boss, center, wanted)
+        if self.DetourSpot and os.clock() < self.DetourUntil then
+            return self.DetourSpot
+        end
+        local best, bestDistance
+        for index = 1, DODGE.Angles do
+            local angle = index / DODGE.Angles * math.pi * 2
+            local spot = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * wanted
+            local distance = self:DistanceTo(spot)
+            local isInside = ((spot - boss.Center) * WALK.Flat).Magnitude <= boss.Radius
+            local isCloser = isInside and (not best or distance < bestDistance)
+            if isCloser and self:Ground(spot, self:Feet()) and self:IsClear(boss, spot) then
+                best = spot
+                bestDistance = distance
+            end
+        end
+        self.DetourSpot = best
+        self.DetourUntil = os.clock() + WALK.DetourSeconds
+        return best
     end
 
     function Modules.Bosses:FightSpot(boss, center)
@@ -5063,9 +5184,12 @@ do
         local spot = center + direction * wanted
         local inward = (boss.Center - center) * WALK.Flat
         if ((spot - boss.Center) * WALK.Flat).Magnitude > boss.Radius and inward.Magnitude > 1 then
-            return center + inward.Unit * wanted
+            spot = center + inward.Unit * wanted
         end
-        return spot
+        if self:IsClear(boss, spot) then
+            return spot
+        end
+        return self:Detour(boss, center, wanted) or spot
     end
 
     function Modules.Bosses:Walk(spot)
@@ -5205,8 +5329,16 @@ do
         local hitbox = Modules.Character:IsAlive()
             and self:Enter(boss)
             and boss.Model:WaitForChild(Game.Bosses.BOSS_DAMAGE_HITBOX_NAME, ARENA.StreamSeconds)
-        if not hitbox and Modules.Character:IsAlive() then
-            self.Refused[boss.Model] = os.clock() + ARENA.RefusedPause
+        if hitbox then
+            self.Started = boss
+            self.EntryMisses = 0
+        elseif Modules.Character:IsAlive() then
+            self.EntryMisses = self:IsStarted(boss) and self.EntryMisses + 1 or ARENA.EntryAttempts
+            if self.EntryMisses >= ARENA.EntryAttempts then
+                self.Refused[boss.Model] = os.clock() + ARENA.RefusedPause
+            else
+                task.wait(1)
+            end
         end
         return hitbox
     end
@@ -7234,6 +7366,8 @@ local REWARDS = {
     Interval = 5,
     ActionPause = 0.5,
     RetrySeconds = 600,
+    ChestRetrySeconds = 60,
+    ChestListSeconds = 60,
     ClaimSeconds = 6,
     ChestHeight = 5,
     GroupChest = "Group Reward",
@@ -7241,6 +7375,7 @@ local REWARDS = {
 
 Modules.Rewards.Scope = Scope.new(Root)
 Modules.Rewards.RetryAt = {}
+Modules.Rewards.ChestMisses = {}
 
 function Modules.Rewards:DailyIn()
     local save = Game.DailyReward.ReadSave(Game:Read("dailyRewards"))
@@ -7326,9 +7461,10 @@ function Modules.Rewards:DescribeGifts()
 end
 
 function Modules.Rewards:Chests()
-    if self.ChestEntries then
+    if self.ChestEntries and os.clock() - self.ChestsListedAt < REWARDS.ChestListSeconds then
         return self.ChestEntries
     end
+    self.ChestsListedAt = os.clock()
     self.ChestEntries = {
         {
             Name = REWARDS.GroupChest,
@@ -7360,6 +7496,9 @@ function Modules.Rewards:ChestIn(chest)
 end
 
 function Modules.Rewards:IsAvailable(chest)
+    if not chest.Object or not chest.Object.Parent then
+        return false
+    end
     if chest.Name == REWARDS.GroupChest then
         return LocalPlayer:GetAttribute("PlayerJoinedGroup") == true
     end
@@ -7369,7 +7508,9 @@ end
 function Modules.Rewards:NextChest()
     for _, chest in self:Chests() do
         local mayTry = os.clock() >= (self.RetryAt[chest.Name] or 0)
-        if mayTry and self:IsAvailable(chest) and self:ChestIn(chest) == 0 then
+        if self:ChestIn(chest) > 0 then
+            self.ChestMisses[chest.Name] = nil
+        elseif mayTry and self:IsAvailable(chest) then
             return chest
         end
     end
@@ -7396,9 +7537,23 @@ function Modules.Rewards:OpenChest(chest)
             self:ClaimChest(chest)
         end
     end
-    if self:ChestIn(chest) == 0 then
-        self.RetryAt[chest.Name] = os.clock() + REWARDS.RetrySeconds
+    if self:ChestIn(chest) > 0 then
+        return
     end
+    local misses = self.ChestMisses[chest.Name] or 0
+    self.ChestMisses[chest.Name] = misses + 1
+    self.RetryAt[chest.Name] = os.clock() + math.min(REWARDS.ChestRetrySeconds * 2 ^ misses, REWARDS.RetrySeconds)
+end
+
+function Modules.Rewards:MayOpenChests()
+    if Modules.Brawl:IsInside(Modules.Character.Model) then
+        return false
+    end
+    local job = Modules.Control.Current
+    if job and job.Priority >= Modules.Control.Priority.Event and job.Priority < Modules.Control.Priority.Kill then
+        return false
+    end
+    return not Modules.Bosses.Job or not Modules.Bosses:IsBusy()
 end
 
 function Modules.Rewards:DescribeChests()
@@ -7416,11 +7571,11 @@ end
 
 Modules.Rewards.ChestJob = Modules.Control:Add({
     Name = "Auto Chests",
-    Priority = Modules.Control.Priority.Quest + 0.6,
+    Priority = Modules.Control.Priority.Boss - 0.5,
     Interval = 0.1,
     ReturnsHome = true,
     Ready = function()
-        return Modules.Rewards:NextChest() ~= nil
+        return Modules.Rewards:MayOpenChests() and Modules.Rewards:NextChest() ~= nil
     end,
     Run = function()
         local chest = Modules.Rewards:NextChest()
@@ -8016,7 +8171,7 @@ local KEYWORDS = {
     ["Block Rebirths"] = "stop rebirth, no rebirth, disable rebirth, prevent, accident",
     ["Remove Ads"] = "advertisement, limited stock, bundle, podium, billboard, update sign",
     ["Mute Sounds"] = "music, audio, volume, silent, quiet, noise",
-    ["Automation"] = "training, train, workout, lift, gym, auto farm",
+    ["Farming"] = "automation, training, train, workout, lift, gym, auto farm",
     ["Machines"] = "equipment, bench press, squat, deadlift, pullup, boulder",
     ["Gym"] = "place, area, island, location",
     ["Exercise"] = "bench press, squat, deadlift, pullup, boulder, workout",
@@ -8261,6 +8416,12 @@ Window:AddButton({
     Link = LINKS.GitHub,
 })
 
+function Modules.Reconnect:Remember()
+    if Window.SaveSession then
+        Window:SaveSession()
+    end
+end
+
 local Tabs = {}
 local TAB_LIST = {
     {
@@ -8274,7 +8435,8 @@ local TAB_LIST = {
         Color = COLORS.Green,
     },
     {
-        Title = "Automation",
+        Title = "Farming",
+        Flag = "Automation",
         Icon = "dumbbell",
         Color = COLORS.Orange,
     },
@@ -8338,6 +8500,7 @@ local TAB_LIST = {
 for _, tab in TAB_LIST do
     Tabs[tab.Title] = Window:Tab({
         Title = tab.Title,
+        Flag = tab.Flag,
         Icon = tab.Icon,
         Color = tab.Color,
     })
@@ -8718,8 +8881,20 @@ do
     })
 end
 
+function Modules.Farming:WarnIfBlocked()
+    if self.BlocksRebirths then
+        Window:Notify({
+            Title = "Block Rebirths",
+            Text = "You will not rebirth while this is on. You can turn it off in Preferences.",
+            Icon = "triangle-alert",
+            Color = COLORS.Orange,
+            Duration = 8,
+        })
+    end
+end
+
 do
-    local RebirthSection = Tabs.Automation:Section({
+    local RebirthSection = Tabs.Farming:Section({
         Title = "Rebirths",
     })
     RebirthSection:Textbox({
@@ -8737,10 +8912,13 @@ do
         Color = COLORS.Green,
         Callback = function(enabled)
             Modules.Farming:SetAutoRebirth(enabled)
+            if enabled then
+                Modules.Farming:WarnIfBlocked()
+            end
         end,
     })
 
-    local MachineSection = Tabs.Automation:Section({
+    local MachineSection = Tabs.Farming:Section({
         Title = "Machines",
     })
     MachineSection:Dropdown({
@@ -8772,7 +8950,7 @@ do
         end,
     })
 
-    local ToolSection = Tabs.Automation:Section({
+    local ToolSection = Tabs.Farming:Section({
         Title = "Tools",
     })
     local ToolDropdown = ToolSection:Dropdown({
@@ -8816,7 +8994,7 @@ do
         table.insert(rockTitles, rock.Title)
     end
 
-    local RockSection = Tabs.Automation:Section({
+    local RockSection = Tabs.Farming:Section({
         Title = "Durability",
     })
     RockSection:Dropdown({
@@ -8838,7 +9016,7 @@ do
         end,
     })
 
-    local AgilitySection = Tabs.Automation:Section({
+    local AgilitySection = Tabs.Farming:Section({
         Title = "Agility",
     })
     AgilitySection:Switch({
@@ -8850,7 +9028,7 @@ do
         end,
     })
 
-    local MasterySection = Tabs.Automation:Section({
+    local MasterySection = Tabs.Farming:Section({
         Title = "Gym Mastery",
         Description = "All Masteries maxed: +50% Strength",
     })
@@ -8868,7 +9046,7 @@ do
         end,
     })
 
-    local ShopSection = Tabs.Automation:Section({
+    local ShopSection = Tabs.Farming:Section({
         Title = "Upgrades",
     })
     ShopSection:Textbox({
@@ -8917,7 +9095,7 @@ do
         end,
     })
 
-    refreshPage(Tabs.Automation, "Training Page", 1, function()
+    refreshPage(Tabs.Farming, "Training Page", 1, function()
         show(MasteryLabel, Modules.Training:DescribeMastery())
     end)
 end
@@ -8943,6 +9121,11 @@ do
         Title = "Rebirths",
         Description = "You need ROBUX Packs, fast Rebirth switches between Rebirth and Rep Packs",
     })
+    local RebirthPingLabel = RebirthSection:Label({
+        Title = "Data Ping",
+        Icon = "wifi",
+        Color = COLORS.Blue,
+    })
     local PackLabel = RebirthSection:Label({
         Title = "Your Rebirth Packs",
         Icon = "package",
@@ -8963,12 +9146,20 @@ do
         Color = COLORS.Green,
         Callback = function(enabled)
             Modules.Farming:SetJob(Modules.Farming.RebirthJob, enabled)
+            if enabled then
+                Modules.Farming:WarnIfBlocked()
+            end
         end,
     })
 
     local FarmingSection = Tabs["Fast Farming (Packs)"]:Section({
         Title = "Strength",
         Description = "You also need ROBUX Packs, minimum 100% Rep Speed in total",
+    })
+    local StrengthPingLabel = FarmingSection:Label({
+        Title = "Data Ping",
+        Icon = "wifi",
+        Color = COLORS.Blue,
     })
     local RepSpeedLabel = FarmingSection:Label({
         Title = "Pet Rep Speed",
@@ -9024,6 +9215,9 @@ do
         show(PackLabel, count == 1 and "1 Pet" or `{count} Pets`)
     end)
     refreshPage(Tabs["Fast Farming (Packs)"], "Fast Farming Page", 1, function()
+        local ping = `{math.round(Modules.Reps:Ping())} ms`
+        show(RebirthPingLabel, ping)
+        show(StrengthPingLabel, ping)
         show(RepSpeedLabel, `{math.round(Game:RepSpeed() * 100)}%`)
     end)
 end
@@ -9985,6 +10179,7 @@ do
         Color = COLORS.Yellow,
         Callback = function(enabled)
             Modules.Rewards.RetryAt = {}
+            Modules.Rewards.ChestMisses = {}
             Modules.Control:SetEnabled(Modules.Rewards.ChestJob, enabled)
         end,
     })
@@ -10417,4 +10612,8 @@ do
         Flag = false,
         Link = LINKS.GitHub,
     })
+end
+
+if Window.RestoreSession then
+    Window:RestoreSession(RECONNECT.ResumeSeconds)
 end
