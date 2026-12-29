@@ -4,7 +4,6 @@ local LINKS = {
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
 local VERSION = "5.0.1"
-local IS_CHRISTMAS = os.time() < os.time({year = 2026, month = 12, day = 31, hour = 0})
 
 local COLORS = {
     Blue = Color3.fromHex("0088FF"),
@@ -8188,7 +8187,7 @@ local Window = Library:CreateWindow({
     Description = `Muscle Legends V{VERSION}`,
     Keywords = KEYWORDS,
     Folder = "MuscleLegends",
-    Logo = LINKS.Root .. (IS_CHRISTMAS and "assets/silence-logo-christmas.png" or "assets/silence-logo-square.png"),
+    Logo = Environment.SilenceLogo or LINKS.Root .. "assets/silence-logo-square.png",
     ToggleKey = Enum.KeyCode.RightShift,
     Greetings = TextsLoaded and Texts.Greetings or nil,
     Translations = LINKS.Root .. "Scripts/MuscleLegends/Languages/{}.json",
