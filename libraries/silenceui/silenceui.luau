@@ -80,7 +80,7 @@ end
 local function isTouch() return UserInputService:GetLastInputType() == Enum.UserInputType.Touch end
 
 -- Everything is drawn at this size on a phone, compared to a desktop.
-local PHONE_SCALE = 0.52
+local PHONE_SCALE = 0.624
 
 local function isPhone()
     local viewport = workspace.CurrentCamera.ViewportSize
@@ -630,9 +630,13 @@ local function readPack(source)
         return pcall(function() return loadstring(read(), "=SilenceUI.Icons")() end)
     end
     -- The loader keeps an up-to-date copy in the workspace.
-    local ok, icons = load(function() return source or readfile("SilenceUI/icons.luau") end)
+    local ok, icons = load(function() return source or readfile("SilenceUI/icons.txt") end)
     if not source and (not ok or type(icons) ~= "table") then
-        ok, icons = load(function() return game:HttpGet(ICON_PACK) end)
+        ok, icons = load(function()
+            local text = game:HttpGet(ICON_PACK)
+            if loadstring(text) then pcall(writefile, "SilenceUI/icons.txt", text) end
+            return text
+        end)
     end
     if not ok or type(icons) ~= "table" then
         warn("[SilenceUI] could not load the icon pack: " .. tostring(icons))
@@ -1476,7 +1480,7 @@ local function barHeight() return GuiService:GetGuiInset().Y end
 function Library:_compactSize(viewport)
     local phone = isPhone()
     if not phone and not (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) then return nil end
-    local scale, share = phone and PHONE_SCALE or 0.85, phone and 0.16 or 0.33
+    local scale, share = phone and PHONE_SCALE or 0.85, phone and 0.23 or 0.33
     local width = math.min(math.sqrt(viewport.X * viewport.Y * share * 1.35), viewport.X - 24)
     local height = math.min(viewport.X * viewport.Y * share / width, viewport.Y - barHeight() - 24)
     -- Wide enough for the open sidebar and a page next to it, high enough for a few rows.

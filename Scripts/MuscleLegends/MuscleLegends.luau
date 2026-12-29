@@ -5749,24 +5749,28 @@ function Modules.Shop:SetUltimates(enabled)
 end
 
 local DOWNLOAD_SECONDS = 8
+local FRESH_SECONDS = 0.5
 
 local function import(path)
     local url = LINKS.Root .. path
     local download = Downloads[url]
-    waitUntil(DOWNLOAD_SECONDS, function()
+    local patience = download.Cached and FRESH_SECONDS or DOWNLOAD_SECONDS
+    waitUntil(patience - (os.clock() - (download.StartedAt or os.clock())), function()
         return download.Finished
     end)
-    local source = download.Source
+    local source = download.Source or download.Cached
+    local run = source and loadstring(source)
     for attempt = 1, 4 do
-        if source and loadstring(source) then
+        if run then
             break
         end
         task.wait(attempt - 1)
         local success, result = pcall(game.HttpGet, game, url)
         source = success and result or tostring(result)
+        run = loadstring(source)
     end
     Downloads[url] = nil
-    return assert(loadstring(source), `[Silence] Download failed: {source}`)()
+    return assert(run, `[Silence] Download failed: {source}`)()
 end
 
 local Library = import("libraries/silenceui/loader.luau")
@@ -7250,6 +7254,7 @@ end
 function Modules.Boosts:SetUsing(enabled)
     self.Scope:Clean()
     if enabled then
+        self.NextAt = {}
         self.Scope:Loop("Auto Use", BOOSTS.Interval, function()
             self:Step()
         end)
@@ -8851,7 +8856,7 @@ do
         Description = "Disables 3D rendering",
         Icon = "monitor-off",
         Color = COLORS.Purple,
-        Save = true,
+        Flag = false,
         Callback = function(disabled)
             Modules.Display:SetRenderingDisabled(disabled)
         end,

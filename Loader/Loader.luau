@@ -25,19 +25,43 @@ local SEASONS = {
 local environment = type(getgenv) == "function" and getgenv() or _G
 
 local DOWNLOAD_SECONDS = 8
+local FRESH_SECONDS = 0.5
+local CACHE = "Silence/Cache/"
 local SCRIPT_FILE = "Silence/Script" .. game.PlaceId .. ".txt"
 local downloads = {}
 environment.SilenceDownloads = downloads
 
+local function save(file, text)
+    pcall(function()
+        local path = ""
+        for folder in string.gmatch(file, "([^/]+)/") do
+            path ..= folder
+            if not isfolder(path) then
+                makefolder(path)
+            end
+            path ..= "/"
+        end
+        writefile(file, text)
+    end)
+end
+
 local function prepare(url)
-    local prepared = {}
+    local file = CACHE .. string.sub(string.gsub(url, "[^%w]", "_"), -80) .. ".txt"
+    local prepared = {StartedAt = os.clock()}
     downloads[url] = prepared
+    pcall(function()
+        prepared.Cached = isfile(file) and readfile(file) or nil
+    end)
     task.spawn(function()
         local ok, source = pcall(function()
             return game:HttpGet(url)
         end)
-        prepared.Source = ok and source or nil
+        local isUsable = ok and type(source) == "string" and (source == prepared.Cached or loadstring(source) ~= nil)
+        prepared.Source = isUsable and source or nil
         prepared.Finished = true
+        if isUsable and source ~= prepared.Cached then
+            save(file, source)
+        end
     end)
 end
 
@@ -46,12 +70,12 @@ local function takePrepared(url)
     if not prepared then
         return nil
     end
-    local deadline = os.clock() + DOWNLOAD_SECONDS
+    local deadline = prepared.StartedAt + (prepared.Cached and FRESH_SECONDS or DOWNLOAD_SECONDS)
     while not prepared.Finished and os.clock() < deadline do
         task.wait()
     end
     downloads[url] = nil
-    return prepared.Source
+    return prepared.Source or prepared.Cached
 end
 
 local function download(url)
@@ -95,16 +119,6 @@ local function readKey()
         return isfile(KEY_FILE) and readfile(KEY_FILE)
     end)
     return ok and key or nil
-end
-
-local function save(file, text)
-    pcall(function()
-        local folder = string.match(file, "^(.*)/")
-        if not isfolder(folder) then
-            makefolder(folder)
-        end
-        writefile(file, text)
-    end)
 end
 
 local function lastScript()

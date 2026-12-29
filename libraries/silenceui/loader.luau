@@ -13,7 +13,7 @@ local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/
 -- name = {revision, size in bytes}
 local FILES = {
     -- files:start
-    ["silenceui.luau"] = {"dfcd087dc9", 208632},
+    ["silenceui.luau"] = {"53f154f2e7", 208769},
     ["icons.luau"] = {"72d682f2a7", 92287},
     ["assets/brand-discord.png"] = {"fc7c8a0369", 1222},
     ["assets/brand-github.png"] = {"fa29921715", 1465},
@@ -54,6 +54,11 @@ pcall(function()
     if type(data) == "table" then installed = data end
 end)
 
+-- Some executors cannot save .luau files. As .txt they stay in the workspace everywhere.
+local function pathOf(name)
+    return "SilenceUI/" .. string.gsub(name, "%.luau$", ".txt")
+end
+
 -- When GitHub is busy it answers with a short text instead of the file. That must never be kept as a picture.
 local function isIntact(name, data)
     if type(data) ~= "string" then return false end
@@ -64,56 +69,73 @@ end
 
 local function read(name)
     local ok, data = pcall(function()
-        local path = "SilenceUI/" .. name
+        local path = pathOf(name)
         return isfile(path) and readfile(path)
     end)
     return ok and isIntact(name, data) and data or nil
 end
 
+-- SilenceUI saves files itself when they were missing here. Those have no revision yet, their size tells.
+local function isInstalled(name)
+    local data = read(name)
+    if not data then return false end
+    if installed[name] == nil then return #data == FILES[name][2] end
+    return installed[name] == FILES[name][1]
+end
+
 local changed = false
-local function download(name)
+local function saveRecord()
+    if changed then pcall(function() writefile(RECORD, HttpService:JSONEncode(installed)) end) end
+    changed = false
+end
+
+local function download(name, attempts)
     local problem
-    for attempt = 1, 4 do
+    for attempt = 1, attempts do
         local ok, data = pcall(function() return game:HttpGet(ROOT .. name) end)
         if ok and isIntact(name, data) then
             -- GitHub may serve an older copy for a few minutes. The size gives that away: keep what is
             -- there and try again on the next start.
             local isCurrent = #data == FILES[name][2]
-            if (isCurrent or not read(name)) and pcall(writefile, "SilenceUI/" .. name, data) and isCurrent then
+            if (isCurrent or not read(name)) and pcall(writefile, pathOf(name), data) and isCurrent then
                 installed[name] = FILES[name][1]
                 changed = true
             end
             return data
         end
         problem = tostring(data)
-        if attempt < 4 then task.wait(attempt) end
+        if attempt < attempts then task.wait(attempt) end
     end
     return nil, problem
 end
 
-local waiting = 0
-for name, info in pairs(FILES) do
-    if name ~= MAIN and (installed[name] ~= info[1] or not read(name)) then
+-- One attempt each: what is still missing afterwards, SilenceUI loads by itself when it needs it.
+local ASSET_SECONDS = 3
+local waiting, isLate = 0, false
+for name in pairs(FILES) do
+    if name ~= MAIN and not isInstalled(name) then
         waiting += 1
         task.spawn(function()
-            download(name)
+            download(name, 1)
             waiting -= 1
+            if isLate then saveRecord() end
         end)
     end
 end
 
--- The library runs from memory: some executors can save text files but no .luau files, and some
--- cannot download in other threads.
+-- The library runs from memory and is downloaded here, because some executors cannot download in other
+-- threads.
 local main, problem = read(MAIN), nil
 if not main or installed[MAIN] ~= FILES[MAIN][1] then
     local fresh
-    fresh, problem = download(MAIN)
+    fresh, problem = download(MAIN, 4)
     if fresh and (not main or #fresh == FILES[MAIN][2]) then main = fresh end
 end
 
-local deadline = os.clock() + 8
+local deadline = os.clock() + ASSET_SECONDS
 while waiting > 0 and os.clock() < deadline do task.wait() end
-if changed then pcall(function() writefile(RECORD, HttpService:JSONEncode(installed)) end) end
+isLate = true
+saveRecord()
 
 local run = main and loadstring(main, "=SilenceUI")
 if not run then
