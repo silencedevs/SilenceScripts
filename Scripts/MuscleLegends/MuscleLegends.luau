@@ -4564,33 +4564,22 @@ function Modules.Combat:IsKillable(player)
     return self.Killable[player] == true
 end
 
-function Modules.Combat:CountPlayers()
-    local count = {
-        Killable = 0,
-        Attackable = 0,
-        Safe = 0,
-    }
+function Modules.Combat:DescribeKillable()
+    local killable = 0
+    local total = 0
     self:UpdateDamage()
     for _, player in Services.Players:GetPlayers() do
-        if player ~= LocalPlayer and self:FitsGroup(player) then
-            if self:IsSafe(player) then
-                count.Safe += 1
-            elseif self:RootOf(player) then
-                count.Attackable += 1
-                if self:IsKillable(player) then
-                    count.Killable += 1
-                end
+        if player ~= LocalPlayer then
+            total += 1
+            if self:FitsGroup(player) and not self:IsSafe(player) and self:RootOf(player) and self:IsKillable(player) then
+                killable += 1
             end
         end
     end
-    return count
-end
-
-function Modules.Combat:DescribeCount(count)
-    if count.Attackable == 0 then
+    if total == 0 then
         return "Nobody"
     end
-    return `{count.Killable} of {count.Attackable} {count.Attackable == 1 and "player" or "players"}`
+    return `{killable} of {total} {total == 1 and "player" or "players"}`
 end
 
 function Modules.Combat:UpdateRing()
@@ -8655,7 +8644,6 @@ local KEYWORDS = {
     ["Killing"] = "combat, fight, kill, pvp, attack",
     ["Auto Kill"] = "autokill, kill all, kill everyone, kill farm, auto punch, pvp, target kill",
     ["Fighting"] = "current target, enemy, victim",
-    ["Safe Right Now"] = "safe zone, protected, new player protection, cannot attack, rebirthing",
     ["You Can Kill"] = "killable, weak players, one hit",
     ["Targets"] = "kill all, target, karma, good, evil, bad",
     ["Most Hits per Player"] = "one hit, one shot, punches, strong players, limit",
@@ -9730,12 +9718,6 @@ do
         Icon = "users",
         Color = COLORS.Orange,
     })
-    local SafeLabel = KillSection:Label({
-        Title = "Safe Right Now",
-        Description = "On a peaceful map, just spawned, new, rebirthing or whitelisted",
-        Icon = "shield",
-        Color = COLORS.Blue,
-    })
     KillSection:Dropdown({
         Title = "Targets",
         Icon = "target",
@@ -9918,9 +9900,7 @@ do
 
     refreshPage(Tabs.Killing, "Combat Page", 0.5, function()
         show(TargetLabel, Modules.Combat:Describe())
-        local count = Modules.Combat:CountPlayers()
-        show(KillableLabel, Modules.Combat:DescribeCount(count))
-        show(SafeLabel, tostring(count.Safe))
+        show(KillableLabel, Modules.Combat:DescribeKillable())
     end)
 
     local ServerSection = Tabs.Killing:Section({
