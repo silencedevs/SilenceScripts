@@ -3,7 +3,7 @@ local LINKS = {
     Discord = "https://discord.gg/9eFf93Kg8D",
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
-local VERSION = "5.1.0"
+local VERSION = "5.1.1"
 
 local COLORS = {
     Blue = Color3.fromHex("0088FF"),
@@ -3550,6 +3550,7 @@ Modules.Farming.NextRebirthAt = 0
 Modules.Farming.MachineScope = Scope.new(Root)
 Modules.Farming.AutoRebirthScope = Scope.new(Root)
 Modules.Farming.BlockScope = Scope.new(Root)
+Modules.Farming.HoldsRebirths = false
 
 function Modules.Farming:OwnPets()
     local pets = {}
@@ -3891,7 +3892,8 @@ function Modules.Farming:RebirthCost()
 end
 
 function Modules.Farming:HasEnoughStrength()
-    return not self.BlocksRebirths and PlayerData.Leaderstats.Strength.Value >= self:RebirthCost()
+    local isAllowed = not self.BlocksRebirths and not self.HoldsRebirths
+    return isAllowed and PlayerData.Leaderstats.Strength.Value >= self:RebirthCost()
 end
 
 function Modules.Farming:RequestRebirth()
@@ -3906,6 +3908,9 @@ function Modules.Farming:RequestRebirth()
         end
     end
     while not acceptedAt and rebirths.Value == before do
+        if self.HoldsRebirths then
+            return false
+        end
         local elapsed = os.clock() - startedAt
         if elapsed > REBIRTH.Timeout then
             self.CheckedRebirths = before
@@ -3985,6 +3990,26 @@ function Modules.Farming:SetAutoRebirth(enabled)
     end
 end
 
+function Modules.Farming:SetGameRebirths(enabled)
+    if (LocalPlayer:GetAttribute("AutoRebirthEnabled") == true) ~= enabled then
+        LocalPlayer:SetAttribute("AutoRebirthEnabled", enabled)
+        Remotes.SaveSetting:FireServer("autoRebirthOption", "RebirthMenu")
+    end
+end
+
+function Modules.Farming:HoldRebirths(held)
+    if self.HoldsRebirths == held then
+        return
+    end
+    self.HoldsRebirths = held
+    if held then
+        self.ResumesGameRebirths = LocalPlayer:GetAttribute("AutoRebirthEnabled") == true
+        self:SetGameRebirths(false)
+    elseif self.ResumesGameRebirths and not self.BlocksRebirths then
+        self:SetGameRebirths(true)
+    end
+end
+
 function Modules.Farming:SetRebirthsBlocked(blocked)
     self.BlockScope:Clean()
     self.BlocksRebirths = blocked
@@ -4000,10 +4025,7 @@ function Modules.Farming:SetRebirthsBlocked(blocked)
         end)
     end)
     self.BlockScope:Loop("Block Rebirths", 1, function()
-        if LocalPlayer:GetAttribute("AutoRebirthEnabled") then
-            LocalPlayer:SetAttribute("AutoRebirthEnabled", false)
-            Remotes.SaveSetting:FireServer("autoRebirthOption", "RebirthMenu")
-        end
+        self:SetGameRebirths(false)
     end)
 end
 
@@ -5127,6 +5149,7 @@ do
     Modules.Bosses.RefusedMaps = {}
     Modules.Bosses.Refused = setmetatable({}, {__mode = "k"})
     Modules.Bosses.GrowUntil = setmetatable({}, {__mode = "k"})
+    Modules.Bosses.HoldScope = Scope.new(Root)
 
     function Modules.Bosses:Titles()
         local titles = {}
@@ -5262,8 +5285,31 @@ do
         end
     end
 
+    function Modules.Bosses:IsActive()
+        return self.Job.Enabled or self.Job.IsWanted ~= nil and self.Job.IsWanted()
+    end
+
+    function Modules.Bosses:HoldRebirths(boss)
+        if boss.Info or self.HeldFor == boss.Model then
+            return
+        end
+        self.HoldScope:Clean()
+        self.HeldFor = boss.Model
+        self.HoldScope:Add(function()
+            self.HeldFor = nil
+            Modules.Farming:HoldRebirths(false)
+        end)
+        Modules.Farming:HoldRebirths(true)
+        self.HoldScope:Spawn(function()
+            while self:IsActive() and boss.Model:IsDescendantOf(workspace) and boss.Health() > 0 and self:IsWorth(boss) do
+                task.wait(0.2)
+            end
+            self.HoldScope:Clean()
+        end)
+    end
+
     function Modules.Bosses:IsBusy()
-        if not self.Job.Enabled and not (self.Job.IsWanted and self.Job.IsWanted()) then
+        if not self:IsActive() then
             return false
         end
         if os.clock() < (self.ChestUntil or 0) or self.OpensChests and #self:Chests() > 0 then
@@ -5963,6 +6009,7 @@ do
             local boss = Modules.Bosses:Pick()
             if boss then
                 Modules.Bosses.Target = boss
+                Modules.Bosses:HoldRebirths(boss)
                 Modules.Bosses:Fight(boss)
             end
             Modules.Bosses.Target = nil
