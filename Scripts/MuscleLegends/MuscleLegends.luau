@@ -3,7 +3,7 @@ local LINKS = {
     Discord = "https://discord.gg/9eFf93Kg8D",
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
-local VERSION = "5.0.2"
+local VERSION = "5.1.0"
 
 local COLORS = {
     Blue = Color3.fromHex("0088FF"),
@@ -190,6 +190,7 @@ local Modules = {
     Webhook = {},
     Protection = {},
     Display = {},
+    AntiLag = {},
     Reconnect = {},
     Servers = {},
 }
@@ -1144,6 +1145,10 @@ Modules.Display.AdScope = Scope.new(Root)
 Modules.Display.SoundScope = Scope.new(Root)
 Modules.Display.OtherPetsScope = Scope.new(Root)
 Modules.Display.RenderScope = Scope.new(Root)
+Modules.Display.Wishes = {
+    Effects = {},
+    OtherPets = {},
+}
 
 function Modules.Display:SetTimeOfDay(name)
     self.TimeScope:Clean()
@@ -1231,6 +1236,7 @@ function Modules.Display:Remember()
         SkipRebirth = self:IsOptionOn("SkipRebirth"),
         ClanTag = self:IsOptionOn("ClanTag"),
     }
+    self:Wish("OtherPets", "Hide Other Pets", self.Before.OtherPets)
 end
 
 function Modules.Display:Restore()
@@ -1272,7 +1278,13 @@ function Modules.Display:ToggleOtherPets(hidden)
     end
 end
 
-function Modules.Display:SetOtherPetsHidden(hidden)
+function Modules.Display:Wish(feature, owner, isWanted)
+    self.Wishes[feature][owner] = isWanted or nil
+    return next(self.Wishes[feature]) ~= nil
+end
+
+function Modules.Display:SetOtherPetsHidden(owner, isWanted)
+    local hidden = self:Wish("OtherPets", owner, isWanted)
     self.OtherPetsScope:Clean()
     self.OtherPetsScope:Spawn(function()
         self:ToggleOtherPets(hidden)
@@ -1299,7 +1311,12 @@ function Modules.Display:SetOption(key, enabled)
     end
 end
 
-function Modules.Display:SetEffectsHidden(hidden)
+function Modules.Display:SetEffectsHidden(owner, isWanted)
+    local hidden = self:Wish("Effects", owner, isWanted)
+    if hidden == self.AreEffectsHidden then
+        return
+    end
+    self.AreEffectsHidden = hidden
     self.EffectsScope:Clean()
     if not hidden then
         return
@@ -1455,6 +1472,304 @@ function Modules.Display:SetRenderingDisabled(disabled)
         self.RenderScope:Add(function()
             screen:Destroy()
         end)
+    end
+end
+
+local LAG = {
+    Owner = "Smart Anti Lag",
+    HideDistance = 250,
+    ShowDistance = 220,
+    LargestDetail = 60,
+    DetailsPerStep = 250,
+    StepSeconds = 0.05,
+    JumpDistance = 100,
+    JumpSeconds = 0.5,
+    LoopSeconds = 3,
+    LeakSeconds = 15,
+    KeptModels = {
+        SilenceCamera = true,
+        SilenceWater = true,
+        StrongbloxianGym = true,
+        TradePlaza = true,
+    },
+    LightingEffects = {
+        BloomEffect = true,
+        BlurEffect = true,
+        Clouds = true,
+        DepthOfFieldEffect = true,
+        SunRaysEffect = true,
+    },
+    Water = {
+        WaterReflectance = 0,
+        WaterWaveSize = 0,
+        WaterWaveSpeed = 0,
+    },
+    Signals = {"Heartbeat", "RenderStepped", "PreRender"},
+    UselessLoops = {
+        "%.ChristmasWeatherController$",
+        "%.HalloweenWheelComponent$",
+        "%.LimitedMountView$",
+        "%.PlazaBookController$",
+        "%.PlazaMerchantController$",
+        "%.ZeroDegreesCrystalMotionController$",
+    },
+    PodiumField = "_swapElapsed",
+}
+
+Modules.AntiLag.Scope = Scope.new(Root)
+
+function Modules.AntiLag:LowerGraphics()
+    local rendering = select(2, pcall(function()
+        return settings().Rendering
+    end))
+    pcall(function()
+        local quality = rendering.QualityLevel
+        rendering.QualityLevel = Enum.QualityLevel.Level01
+        self.Scope:Add(function()
+            rendering.QualityLevel = quality
+        end)
+    end)
+    for property, value in LAG.Water do
+        self.Scope:Override(workspace.Terrain, property, value)
+    end
+    for _, place in {Services.Lighting, workspace.Terrain} do
+        local function simplify(instance)
+            if LAG.LightingEffects[instance.ClassName] then
+                self.Scope:Override(instance, "Enabled", false)
+            elseif instance:IsA("Sky") then
+                self.Scope:Override(instance, "CelestialBodiesShown", false)
+                self.Scope:Override(instance, "StarCount", 0)
+            end
+        end
+        self.Scope:Connect(place.DescendantAdded, simplify)
+        for _, instance in place:GetDescendants() do
+            simplify(instance)
+        end
+    end
+end
+
+function Modules.AntiLag:PartOf(instance)
+    if instance:IsA("BasePart") then
+        return instance
+    end
+    local holder = instance:IsA("BillboardGui") and instance.Adornee or instance.Parent
+    return holder and holder:IsA("BasePart") and holder or nil
+end
+
+function Modules.AntiLag:IsDetail(instance)
+    if instance:IsA("BasePart") then
+        if instance.ClassName == "Terrain" or instance.Size.Magnitude > LAG.LargestDetail then
+            return false
+        end
+    elseif instance:IsA("BillboardGui") and instance.AlwaysOnTop then
+        return false
+    elseif not instance:IsA("Decal") and not instance:IsA("SurfaceGui") and not instance:IsA("BillboardGui") then
+        return false
+    end
+    local model = instance.Parent
+    while model and model ~= workspace do
+        if LAG.KeptModels[model.Name] or model:FindFirstChildOfClass("Humanoid") then
+            return false
+        end
+        model = model.Parent
+    end
+    return model ~= nil
+end
+
+function Modules.AntiLag:SetDetailHidden(instance, hidden)
+    local property, visible, invisible = "LocalTransparencyModifier", 0, 1
+    if instance:IsA("LayerCollector") then
+        property, visible, invisible = "Enabled", true, false
+    end
+    local before, after = visible, invisible
+    if not hidden then
+        before, after = invisible, visible
+    end
+    if instance[property] ~= before then
+        return false
+    end
+    instance[property] = after
+    return true
+end
+
+function Modules.AntiLag:CheckDetail(instance, eye)
+    local isHidden = self.Hidden[instance] == true
+    local part = instance:IsDescendantOf(workspace) and self:PartOf(instance)
+    local shouldHide = false
+    if part then
+        local distance = (part.Position - eye).Magnitude - part.Size.Magnitude / 2
+        shouldHide = distance > (isHidden and LAG.ShowDistance or LAG.HideDistance)
+    end
+    if shouldHide ~= isHidden then
+        local hasChanged = self:SetDetailHidden(instance, shouldHide)
+        self.Hidden[instance] = shouldHide and hasChanged or nil
+    end
+    return part ~= nil and part ~= false
+end
+
+function Modules.AntiLag:HideFarDetails()
+    local details = {}
+    local known = {}
+    self.Hidden = {}
+    local function add(instance)
+        if not known[instance] and self:IsDetail(instance) then
+            known[instance] = true
+            table.insert(details, instance)
+        end
+    end
+    self.Scope:Add(function()
+        for instance in self.Hidden do
+            self:SetDetailHidden(instance, false)
+        end
+        self.Hidden = {}
+    end)
+    self.Scope:Connect(workspace.DescendantAdded, add)
+    self.Scope:Spawn(function()
+        for index, instance in workspace:GetDescendants() do
+            add(instance)
+            if index % SCAN_PER_FRAME == 0 then
+                task.wait()
+            end
+        end
+    end)
+    local index = 0
+    local lastEye = Vector3.zero
+    local jumpedAt = 0
+    self.Scope:Loop("Far Details", LAG.StepSeconds, function()
+        local eye = workspace.CurrentCamera.CFrame.Position
+        if (eye - lastEye).Magnitude > LAG.JumpDistance and os.clock() - jumpedAt > LAG.JumpSeconds then
+            lastEye = eye
+            jumpedAt = os.clock()
+            for instance in table.clone(self.Hidden) do
+                self:CheckDetail(instance, eye)
+            end
+        end
+        for _ = 1, math.min(LAG.DetailsPerStep, #details) do
+            index = index % #details + 1
+            local instance = details[index]
+            if not self:CheckDetail(instance, eye) then
+                known[instance] = nil
+                details[index] = details[#details]
+                details[#details] = nil
+                if #details == 0 then
+                    return
+                end
+            end
+        end
+    end)
+end
+
+function Modules.AntiLag:IsUselessLoop(callback)
+    local source = debug.info(callback, "s")
+    for _, pattern in LAG.UselessLoops do
+        if source:find(pattern) then
+            return true
+        end
+    end
+    if source:find("%.packages%.Component$") then
+        local component = debug.getupvalue(callback, 1)
+        return type(component) == "table" and rawget(component, LAG.PodiumField) ~= nil
+    end
+    return false
+end
+
+function Modules.AntiLag:SetLoopsPaused(paused)
+    local hasPaused = false
+    for _, name in LAG.Signals do
+        for _, connection in getconnections(Services.RunService[name]) do
+            pcall(function()
+                if connection.Enabled == paused and connection.Function and self:IsUselessLoop(connection.Function) then
+                    connection[paused and "Disable" or "Enable"](connection)
+                    hasPaused = paused and not connection.Enabled or hasPaused
+                end
+            end)
+        end
+    end
+    local snow = PlayerData.Gui:FindFirstChild("christmasScreenSnow")
+    if snow and hasPaused then
+        snow.Enabled = false
+    end
+end
+
+function Modules.AntiLag:PauseLoops()
+    if type(getconnections) ~= "function" then
+        return
+    end
+    self.Scope:Add(function()
+        self:SetLoopsPaused(false)
+    end)
+    self.Scope:Loop("Useless Loops", LAG.LoopSeconds, function()
+        self:SetLoopsPaused(true)
+    end)
+end
+
+function Modules.AntiLag:DropTracks(animator, isWaste)
+    self.Scope:Connect(animator.AnimationPlayed, function(track)
+        if isWaste(track) then
+            track.Ended:Once(function()
+                track:Destroy()
+            end)
+        end
+    end)
+end
+
+function Modules.AntiLag:WatchPunches(character)
+    local humanoid = character and character:WaitForChild("Humanoid", 10)
+    local animator = humanoid and humanoid:WaitForChild("Animator", 10)
+    if animator then
+        self:DropTracks(animator, function(track)
+            local animation = track.Animation
+            local isAttack = animation ~= nil and animation.Parent == Folders.AttackMoves
+            return isAttack and not table.find(Modules.Training.PunchTracks or {}, track)
+        end)
+    end
+end
+
+function Modules.AntiLag:RemoveDeadHealthBars()
+    local dead = {}
+    for _, gui in PlayerData.Gui:GetChildren() do
+        if gui.Name == "enemyHealthBar" and gui:IsA("BillboardGui") then
+            if not gui.Adornee or not gui.Adornee.Parent then
+                dead[gui] = true
+                if self.DeadBars[gui] then
+                    gui:Destroy()
+                end
+            end
+        end
+    end
+    self.DeadBars = dead
+end
+
+function Modules.AntiLag:StopLeaks()
+    self.DeadBars = {}
+    self.Scope:Loop("Memory Leaks", LAG.LeakSeconds, function()
+        self:RemoveDeadHealthBars()
+    end)
+    self.Scope:Connect(LocalPlayer.CharacterAdded, function(character)
+        self:WatchPunches(character)
+    end)
+    self.Scope:Spawn(function()
+        self:WatchPunches(LocalPlayer.Character)
+    end)
+    local characters = workspace:FindFirstChild("npcsFolder")
+    for _, instance in characters and characters:GetDescendants() or {} do
+        if instance:IsA("Animator") then
+            self:DropTracks(instance, function(track)
+                return track.Name == "waveAnim"
+            end)
+        end
+    end
+end
+
+function Modules.AntiLag:SetEnabled(enabled)
+    self.Scope:Clean()
+    Modules.Display:SetEffectsHidden(LAG.Owner, enabled)
+    Modules.Display:SetOtherPetsHidden(LAG.Owner, enabled)
+    if enabled then
+        self:LowerGraphics()
+        self:HideFarDetails()
+        self:PauseLoops()
+        self:StopLeaks()
     end
 end
 
@@ -2879,7 +3194,7 @@ end
 
 function Modules.Training:Punch(part)
     if not self:HoldTool("Punch") then
-        return
+        return false
     end
     for _, name in {"RightHand", "LeftHand"} do
         local hand = Modules.Character.Model:FindFirstChild(name)
@@ -2889,6 +3204,7 @@ function Modules.Training:Punch(part)
     end
     Remotes.Muscle:FireServer("punch", "rightHand")
     Remotes.Muscle:FireServer("punch", "leftHand")
+    return true
 end
 
 function Modules.Training:DescribeTool(tool)
@@ -3666,8 +3982,10 @@ local HUNT = {
     DrawNearSeconds = 0.2,
     LingerSeconds = 6,
     SkipSeconds = 10,
-    SkipLimit = 300,
+    SkipLimit = 60,
+    EquipSeconds = 1,
     FriendRetrySeconds = 5,
+    ProtectionAttributes = {"SpawnProtectedUntil", "NewPlayerProtectedUntil"},
 }
 local PEACEFUL_MAPS = {
     [PLACES.ChristmasMap] = true,
@@ -3828,6 +4146,14 @@ function Modules.Combat:HitsWith(damage, humanoid, wait)
     return progress > 0 and 1 + math.ceil((health - damage) / progress) or math.huge
 end
 
+function Modules.Combat:ProtectedSeconds(character)
+    local protectedUntil = 0
+    for _, attribute in HUNT.ProtectionAttributes do
+        protectedUntil = math.max(protectedUntil, character:GetAttribute(attribute) or 0)
+    end
+    return math.max(protectedUntil - workspace:GetServerTimeNow(), 0)
+end
+
 function Modules.Combat:Assess(player)
     local character = player.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -3835,15 +4161,14 @@ function Modules.Combat:Assess(player)
     if player == LocalPlayer or not humanoid or not root or humanoid.Health <= 0 then
         return nil
     end
-    local skipped = self.Skipped[player]
+    local skipped = self:SkipOf(player)
     if skipped and os.clock() < skipped.Until then
         return nil
     end
     if self:IsProtected(player) or not self:IsReachable(player, character) then
         return nil
     end
-    local protectedUntil = character:GetAttribute("SpawnProtectedUntil") or 0
-    local wait = math.max(protectedUntil - workspace:GetServerTimeNow(), 0)
+    local wait = self:ProtectedSeconds(character)
     return {
         Player = player,
         Humanoid = humanoid,
@@ -3884,11 +4209,12 @@ function Modules.Combat:IsOnlyTarget(player)
     return true
 end
 
+function Modules.Combat:AcceptsHits(player, hits)
+    return hits <= self.MaxHits or hits < math.huge and self:IsOnlyTarget(player)
+end
+
 function Modules.Combat:AcceptsKill(target)
-    if not self:FitsGroup(target.Player) then
-        return false
-    end
-    return target.Hits <= self.MaxHits or target.Hits < math.huge and self:IsOnlyTarget(target.Player)
+    return self:FitsGroup(target.Player) and self:AcceptsHits(target.Player, target.Hits)
 end
 
 function Modules.Combat:Center()
@@ -3912,10 +4238,20 @@ function Modules.Combat:PickAura()
     end)
 end
 
-function Modules.Combat:Skip(player)
+function Modules.Combat:SkipOf(player)
     local skipped = self.Skipped[player]
+    if skipped and skipped.Character ~= player.Character then
+        self.Skipped[player] = nil
+        return nil
+    end
+    return skipped
+end
+
+function Modules.Combat:Skip(player)
+    local skipped = self:SkipOf(player)
     local seconds = skipped and math.min(skipped.Seconds * 2, HUNT.SkipLimit) or HUNT.SkipSeconds
     self.Skipped[player] = {
+        Character = player.Character,
         Seconds = seconds,
         Until = os.clock() + seconds,
     }
@@ -4078,8 +4414,10 @@ function Modules.Combat:Fight(target, staysClose)
         self:AllowWalking()
     end
     local health = target.Humanoid.Health
-    local deadline = os.clock() + target.Wait + PUNCH.HitTimeout
-    local finalDeadline = deadline + target.Hits * TRAINING.PunchInterval * 2
+    local fightSeconds = target.Hits * TRAINING.PunchInterval * 2
+    local deadline = os.clock() + target.Wait + HUNT.EquipSeconds + PUNCH.HitTimeout
+    local finalDeadline = deadline + fightSeconds
+    local hasPunched = false
     local punchAt = 0
     while self:IsFightable(target) do
         local now = os.clock()
@@ -4094,7 +4432,12 @@ function Modules.Combat:Fight(target, staysClose)
         end
         if now >= punchAt then
             punchAt = now + PUNCH.Resend
-            Modules.Training:Punch(target.Root)
+            local isPunching = Modules.Training:Punch(target.Root)
+            if isPunching and not hasPunched then
+                hasPunched = true
+                deadline = os.clock() + target.Wait + PUNCH.HitTimeout
+                finalDeadline = deadline + fightSeconds
+            end
         end
         Services.RunService.Heartbeat:Wait()
         local current = target.Humanoid.Health
@@ -4123,31 +4466,49 @@ function Modules.Combat:Describe()
     return "Nobody"
 end
 
+function Modules.Combat:IsSafe(player)
+    local character = player.Character
+    if not character or self:IsProtected(player) or not self:IsReachable(player, character) then
+        return true
+    end
+    return self:ProtectedSeconds(character) > HUNT.LingerSeconds
+end
+
 function Modules.Combat:IsKillable(player)
-    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
     if humanoid and humanoid.Health > 0 then
-        local target = self:Assess(player)
-        self.Killable[player] = target ~= nil and self:AcceptsKill(target)
+        self.Killable[player] = self:AcceptsHits(player, self:HitsWith(self.Damage, humanoid, 0))
     end
     return self.Killable[player] == true
 end
 
-function Modules.Combat:CountKillable()
-    local total = 0
-    local killable = 0
+function Modules.Combat:CountPlayers()
+    local count = {
+        Killable = 0,
+        Attackable = 0,
+        Safe = 0,
+    }
     self:UpdateDamage()
     for _, player in Services.Players:GetPlayers() do
         if player ~= LocalPlayer and self:FitsGroup(player) then
-            total += 1
-            if self:IsKillable(player) then
-                killable += 1
+            if self:IsSafe(player) then
+                count.Safe += 1
+            elseif self:RootOf(player) then
+                count.Attackable += 1
+                if self:IsKillable(player) then
+                    count.Killable += 1
+                end
             end
         end
     end
-    if total == 0 then
+    return count
+end
+
+function Modules.Combat:DescribeCount(count)
+    if count.Attackable == 0 then
         return "Nobody"
     end
-    return `{killable} of {total} {total == 1 and "player" or "players"}`
+    return `{count.Killable} of {count.Attackable} {count.Attackable == 1 and "player" or "players"}`
 end
 
 function Modules.Combat:UpdateRing()
@@ -4383,8 +4744,8 @@ function Modules.Brawl:Join()
 end
 
 function Modules.Brawl:PickOpponent()
-    return Modules.Combat:Pick(function()
-        return true
+    return Modules.Combat:Pick(function(target)
+        return target.Wait <= HUNT.LingerSeconds
     end)
 end
 
@@ -8163,6 +8524,7 @@ local KEYWORDS = {
     ["Reset Gains"] = "clear, restart, session",
     ["Performance"] = "anti lag, no lag, lag, fps, boost, faster, smooth, optimize",
     ["Simple Anti Lag"] = "performance mode, anti lag, no lag, lag, fps boost, low graphics, potato, shadows, particles, optimize",
+    ["Smart Anti Lag"] = "performance mode, anti lag, no lag, lag, fps boost, low graphics, culling, memory, ram, memory leak, sky, optimize",
     ["Blackscreen"] = "turn off 3d view, anti lag, lag, fps, black screen, white screen, disable rendering, afk, battery",
     ["Privacy"] = "hide, streamer mode, anonymous",
     ["Hide Name"] = "streamer mode, username, anonymous, name tag",
@@ -8196,7 +8558,7 @@ local KEYWORDS = {
     ["Buy Upgrades"] = "auto buy, auto upgrade, shop, purchase",
     ["Ultimates"] = "abilities, skills, perks",
     ["Buy Ultimates"] = "auto buy, auto ultimate, shop, purchase",
-    ["Fast Farming (Packs)"] = "farm, auto farm, grind, afk, packs",
+    ["Fast Farming (Perk Pets)"] = "farm, auto farm, grind, afk, packs",
     ["Rebirths"] = "rebirth, prestige, reset",
     ["Your Rebirth Packs"] = "pets, tribal overlord, rebirth pets",
     ["Stop at Rebirths"] = "target, goal, limit, maximum",
@@ -8211,6 +8573,7 @@ local KEYWORDS = {
     ["Killing"] = "combat, fight, kill, pvp, attack",
     ["Auto Kill"] = "autokill, kill all, kill everyone, kill farm, auto punch, pvp, target kill",
     ["Fighting"] = "current target, enemy, victim",
+    ["Safe Right Now"] = "safe zone, protected, new player protection, cannot attack, rebirthing",
     ["You Can Kill"] = "killable, weak players, one hit",
     ["Targets"] = "kill all, target, karma, good, evil, bad",
     ["Most Hits per Player"] = "one hit, one shot, punches, strong players, limit",
@@ -8446,7 +8809,8 @@ local TAB_LIST = {
         Color = COLORS.Orange,
     },
     {
-        Title = "Fast Farming (Packs)",
+        Title = "Fast Farming (Perk Pets)",
+        Flag = "Fast Farming (Packs)",
         Icon = "zap",
         Color = COLORS.Yellow,
     },
@@ -8694,8 +9058,9 @@ do
         show(WaitingLabel, #waiting > 0 and table.concat(waiting, ", ") or "Nothing")
         show(RuntimeLabel, Modules.Format.Duration(os.clock() - Modules.Tracker.StartedAt))
         show(ProblemLabel, Modules.Errors.Last or "None")
-        PingLabel:SetVisible(Modules.Farming.StrengthJob.Enabled == true)
-        if Modules.Farming.StrengthJob.Enabled then
+        local isFastFarming = Modules.Farming.StrengthJob.Enabled or Modules.Farming.RebirthJob.Enabled
+        PingLabel:SetVisible(isFastFarming == true)
+        if isFastFarming then
             show(PingLabel, `{math.round(Modules.Reps:Ping())} ms`)
         end
         showStats()
@@ -8745,7 +9110,7 @@ do
         Default = Modules.Display:AreOtherPetsHidden(),
         Save = true,
         Callback = function(hidden)
-            Modules.Display:SetOtherPetsHidden(hidden)
+            Modules.Display:SetOtherPetsHidden("Hide Other Pets", hidden)
         end,
     })
     local PopupsSwitch = WorldSection:Switch({
@@ -8848,7 +9213,16 @@ do
         Color = COLORS.Green,
         Save = true,
         Callback = function(enabled)
-            Modules.Display:SetEffectsHidden(enabled)
+            Modules.Display:SetEffectsHidden("Simple Anti Lag", enabled)
+        end,
+    })
+    PerformanceSection:Switch({
+        Title = "Smart Anti Lag",
+        Icon = "cpu",
+        Color = COLORS.Orange,
+        Flag = false,
+        Callback = function(enabled)
+            Modules.AntiLag:SetEnabled(enabled)
         end,
     })
     PerformanceSection:Switch({
@@ -9122,14 +9496,9 @@ function Modules.Farming:SetJob(job, enabled)
 end
 
 do
-    local RebirthSection = Tabs["Fast Farming (Packs)"]:Section({
+    local RebirthSection = Tabs["Fast Farming (Perk Pets)"]:Section({
         Title = "Rebirths",
-        Description = "You need ROBUX Packs, fast Rebirth switches between Rebirth and Rep Packs",
-    })
-    local RebirthPingLabel = RebirthSection:Label({
-        Title = "Data Ping",
-        Icon = "wifi",
-        Color = COLORS.Blue,
+        Description = "You need Perk Pets, fast Rebirth switches between Rebirth and Rep Packs",
     })
     local PackLabel = RebirthSection:Label({
         Title = "Your Rebirth Packs",
@@ -9157,14 +9526,9 @@ do
         end,
     })
 
-    local FarmingSection = Tabs["Fast Farming (Packs)"]:Section({
+    local FarmingSection = Tabs["Fast Farming (Perk Pets)"]:Section({
         Title = "Strength",
-        Description = "You also need ROBUX Packs, minimum 100% Rep Speed in total",
-    })
-    local StrengthPingLabel = FarmingSection:Label({
-        Title = "Data Ping",
-        Icon = "wifi",
-        Color = COLORS.Blue,
+        Description = "You also need Perk Pets, minimum 100% Rep Speed in total",
     })
     local RepSpeedLabel = FarmingSection:Label({
         Title = "Pet Rep Speed",
@@ -9215,14 +9579,11 @@ do
         end,
     })
 
-    refreshPage(Tabs["Fast Farming (Packs)"], "Rebirth Packs", 2, function()
+    refreshPage(Tabs["Fast Farming (Perk Pets)"], "Rebirth Packs", 2, function()
         local count = Modules.Pets:CountRebirth()
         show(PackLabel, count == 1 and "1 Pet" or `{count} Pets`)
     end)
-    refreshPage(Tabs["Fast Farming (Packs)"], "Fast Farming Page", 1, function()
-        local ping = `{math.round(Modules.Reps:Ping())} ms`
-        show(RebirthPingLabel, ping)
-        show(StrengthPingLabel, ping)
+    refreshPage(Tabs["Fast Farming (Perk Pets)"], "Fast Farming Page", 1, function()
         show(RepSpeedLabel, `{math.round(Game:RepSpeed() * 100)}%`)
     end)
 end
@@ -9286,6 +9647,12 @@ do
         Title = "You Can Kill",
         Icon = "users",
         Color = COLORS.Orange,
+    })
+    local SafeLabel = KillSection:Label({
+        Title = "Safe Right Now",
+        Description = "On a peaceful map, just spawned, new, rebirthing or whitelisted",
+        Icon = "shield",
+        Color = COLORS.Blue,
     })
     KillSection:Dropdown({
         Title = "Targets",
@@ -9469,7 +9836,9 @@ do
 
     refreshPage(Tabs.Killing, "Combat Page", 0.5, function()
         show(TargetLabel, Modules.Combat:Describe())
-        show(KillableLabel, Modules.Combat:CountKillable())
+        local count = Modules.Combat:CountPlayers()
+        show(KillableLabel, Modules.Combat:DescribeCount(count))
+        show(SafeLabel, tostring(count.Safe))
     end)
 
     local ServerSection = Tabs.Killing:Section({
@@ -10593,6 +10962,7 @@ do
             Value = member.Role,
             Icon = member.Icon,
             Image = member.Image and LINKS.Root .. member.Image,
+            KeepIcon = true,
             Color = member.Color,
         })
     end

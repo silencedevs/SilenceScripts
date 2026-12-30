@@ -13,10 +13,14 @@ local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/
 -- name = {revision, size in bytes}
 local FILES = {
     -- files:start
-    ["silenceui.luau"] = {"53f154f2e7", 208769},
+    ["silenceui.luau"] = {"a9f8838722", 239827},
     ["icons.luau"] = {"72d682f2a7", 92287},
     ["assets/brand-discord.png"] = {"fc7c8a0369", 1222},
     ["assets/brand-github.png"] = {"fa29921715", 1465},
+    ["assets/glass-fillet.png"] = {"c88a3c0757", 423},
+    ["assets/glass-ring.png"] = {"0ee3eecfac", 4115},
+    ["assets/glass-round.png"] = {"64362fb131", 2533},
+    ["assets/glass-shade.png"] = {"23f31d9450", 9171},
     ["assets/resize-handle.png"] = {"4f160f4a00", 826},
     ["assets/resize-handle-hover.png"] = {"be7e0ae838", 844},
     ["assets/squircle-large.png"] = {"f509492f16", 2502},
