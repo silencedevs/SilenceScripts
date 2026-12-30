@@ -1108,6 +1108,31 @@ local TIMES_OF_DAY = {
     Day = 13.5,
     Night = 0.5,
 }
+local BLACK_SKY = "rbxasset://textures/blackBkg_square.png"
+local DARKNESS = {
+    Lighting = {
+        Ambient = Color3.fromRGB(58, 60, 78),
+        Brightness = 1,
+        ColorShift_Bottom = Color3.new(),
+        ColorShift_Top = Color3.new(),
+        ExposureCompensation = 0,
+        FogColor = Color3.fromRGB(8, 10, 24),
+        OutdoorAmbient = Color3.fromRGB(80, 84, 115),
+    },
+    Atmosphere = {
+        Density = 0,
+        Glare = 0,
+        Haze = 0,
+    },
+    Sky = {
+        SkyboxBk = BLACK_SKY,
+        SkyboxDn = BLACK_SKY,
+        SkyboxFt = BLACK_SKY,
+        SkyboxLf = BLACK_SKY,
+        SkyboxRt = BLACK_SKY,
+        SkyboxUp = BLACK_SKY,
+    },
+}
 local SCAN_PER_FRAME = 3000
 local EFFECTS = {
     Classes = {
@@ -1138,6 +1163,7 @@ local TOGGLE = {
 }
 
 Modules.Display.TimeScope = Scope.new(Root)
+Modules.Display.TimeOfDay = "Original"
 Modules.Display.NameScope = Scope.new(Root)
 Modules.Display.StatsScope = Scope.new(Root)
 Modules.Display.EffectsScope = Scope.new(Root)
@@ -1150,12 +1176,39 @@ Modules.Display.Wishes = {
     OtherPets = {},
 }
 
-function Modules.Display:SetTimeOfDay(name)
+function Modules.Display:Darken()
+    local function darken(instance)
+        for property, value in DARKNESS[instance.ClassName] or {} do
+            self.TimeScope:Override(instance, property, value)
+        end
+    end
+    self.TimeScope:Connect(Services.Lighting.ChildAdded, darken)
+    darken(Services.Lighting)
+    for _, instance in Services.Lighting:GetChildren() do
+        darken(instance)
+    end
+end
+
+function Modules.Display:RefreshTime()
     self.TimeScope:Clean()
-    local clock = TIMES_OF_DAY[name]
+    local isDark = self.IsDarkWanted and self.TimeOfDay ~= "Day"
+    local clock = TIMES_OF_DAY[isDark and "Night" or self.TimeOfDay]
     if clock then
         self.TimeScope:Override(Services.Lighting, "ClockTime", clock)
     end
+    if isDark then
+        self:Darken()
+    end
+end
+
+function Modules.Display:SetTimeOfDay(name)
+    self.TimeOfDay = name
+    self:RefreshTime()
+end
+
+function Modules.Display:SetDark(isWanted)
+    self.IsDarkWanted = isWanted
+    self:RefreshTime()
 end
 
 function Modules.Display:HideNameGui(scope)
@@ -1496,6 +1549,7 @@ local LAG = {
         BloomEffect = true,
         BlurEffect = true,
         Clouds = true,
+        ColorCorrectionEffect = true,
         DepthOfFieldEffect = true,
         SunRaysEffect = true,
     },
@@ -1514,6 +1568,9 @@ local LAG = {
         "%.ZeroDegreesCrystalMotionController$",
     },
     PodiumField = "_swapElapsed",
+    SkyEffects = {
+        NorthernLightsScene = {"NorthernLightsSky", "GroundPools"},
+    },
 }
 
 Modules.AntiLag.Scope = Scope.new(Root)
@@ -1545,6 +1602,29 @@ function Modules.AntiLag:LowerGraphics()
         for _, instance in place:GetDescendants() do
             simplify(instance)
         end
+    end
+end
+
+function Modules.AntiLag:HideSkyEffects()
+    local function hide(scene)
+        for _, name in LAG.SkyEffects[scene.Name] or {} do
+            local effect = scene:FindFirstChild(name)
+            if effect then
+                effect.Parent = nil
+                self.Scope:Connect(scene.Destroying, function()
+                    effect:Destroy()
+                end)
+                self.Scope:Add(function()
+                    if scene.Parent then
+                        effect.Parent = scene
+                    end
+                end)
+            end
+        end
+    end
+    self.Scope:Connect(workspace.ChildAdded, hide)
+    for _, instance in workspace:GetChildren() do
+        hide(instance)
     end
 end
 
@@ -1765,8 +1845,10 @@ function Modules.AntiLag:SetEnabled(enabled)
     self.Scope:Clean()
     Modules.Display:SetEffectsHidden(LAG.Owner, enabled)
     Modules.Display:SetOtherPetsHidden(LAG.Owner, enabled)
+    Modules.Display:SetDark(enabled)
     if enabled then
         self:LowerGraphics()
+        self:HideSkyEffects()
         self:HideFarDetails()
         self:PauseLoops()
         self:StopLeaks()
