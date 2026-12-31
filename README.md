@@ -20,7 +20,7 @@ Official website: [silencescripts.net](https://silencescripts.net/). Browse game
 loadstring(game:HttpGet("https://raw.githubusercontent.com/silencedevs/SilenceScripts/main/Loader/Loader.luau"))()
 ```
 
-3. Enter the key "SOT" when prompted.
+3. Enter the key "SLNC" when prompted.
 4. Select **Execute Silence**. The loader will automatically load the correct script for your game.
 
 ## Links

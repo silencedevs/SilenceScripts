@@ -1,4 +1,4 @@
-local KEY = "SOT"
+local KEY = "SLNC"
 local KEY_FILE = "Silence/SilenceKey.txt"
 local DISCORD = "https://discord.gg/9eFf93Kg8D"
 local GITHUB = "https://github.com/silencedevs/SilenceScripts"
