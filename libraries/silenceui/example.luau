@@ -66,7 +66,6 @@ local window = Library:CreateWindow({
     Title = "Silence",
     Description = "SilenceUI Example",
     Folder = "Example",
-    Logo = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/assets/silence-logo-square.png",
     ToggleKey = Enum.KeyCode.RightShift,
     -- Hidden search words by title. The search also forgives typing errors and knows every translation.
     Keywords = {

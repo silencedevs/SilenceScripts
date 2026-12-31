@@ -3,7 +3,7 @@ local LINKS = {
     Discord = "https://discord.gg/9eFf93Kg8D",
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
-local VERSION = "5.1.1"
+local VERSION = "5.2.0"
 
 local COLORS = {
     Blue = Color3.fromHex("0088FF"),
@@ -605,6 +605,7 @@ end
 function Modules.Control:Halt()
     local job = self.Current
     self.Current = nil
+    self.Run = nil
     self.Session:Clean()
     Modules.Training:PutPartBack()
     Modules.Training:HidePart(nil)
@@ -620,8 +621,10 @@ function Modules.Control:Start(job)
         Modules.Farming:DropMachinePets()
     end
     Modules.Protection:ReleaseHold()
+    local run = {}
+    self.Run = run
     self.Session:Spawn(function()
-        while true do
+        while self.Run == run do
             local success = Modules.Errors:Guard(job.Name, job.Run, job, self.Session)
             task.wait(success and job.Interval or 1)
         end
@@ -631,6 +634,8 @@ end
 local RETURN = {
     RespawnSeconds = 15,
     SettleSeconds = 0.5,
+    Attempts = 3,
+    HangSeconds = 60,
 }
 
 function Modules.Control:Here()
@@ -647,11 +652,15 @@ function Modules.Control:CanReturnTo(place)
 end
 
 function Modules.Control:GoTo(place)
-    Modules.Machines:TravelTo(place.Map)
+    local hasArrived = Modules.Machines:TravelTo(place.Map)
     Modules.Body:RestoreNow()
-    if not place.Machine or not Modules.Machines:Mount(place.Machine) then
-        Modules.Character:MoveTo(place.CFrame)
+    if not hasArrived then
+        return false
     end
+    if not place.Machine or not Modules.Machines:Mount(place.Machine) then
+        return Modules.Character:MoveTo(place.CFrame)
+    end
+    return true
 end
 
 function Modules.Control:IsAt(place)
@@ -718,13 +727,15 @@ function Modules.Control:IsNeeded()
 end
 
 function Modules.Control:Wake()
-    if self.Awake then
+    if self.Awake and os.clock() - self.SteppedAt < RETURN.HangSeconds then
         return
     end
     self.Awake = true
+    self.SteppedAt = os.clock()
     self.Watcher:Clean()
     self.Watcher:Spawn(function()
         while self:IsNeeded() do
+            self.SteppedAt = os.clock()
             Modules.Errors:Guard("Control", self.Step, self)
             task.wait(0.1)
         end
@@ -763,15 +774,28 @@ Modules.Control.Homecoming = Modules.Control:Add({
     Ready = function()
         return Modules.Control.Home ~= nil and Modules.Control:CanReturnTo(Modules.Control.Home)
     end,
-    Run = function()
+    Run = function(job)
         local home = Modules.Control.Home
         if not home then
             return
         end
-        Modules.Control:GoTo(home)
-        if Modules.Character:IsAlive() then
-            Modules.Control.Home = nil
+        if job.Goal ~= home then
+            job.Goal = home
+            job.Misses = 0
         end
+        local hasArrived = Modules.Control:GoTo(home)
+        if not Modules.Character:IsAlive() then
+            return
+        end
+        if not hasArrived then
+            job.Misses += 1
+            if job.Misses < RETURN.Attempts then
+                task.wait(1)
+                return
+            end
+            Modules.Character:MoveTo(home.CFrame)
+        end
+        Modules.Control.Home = nil
     end,
 })
 
@@ -925,10 +949,14 @@ end
 
 local FLING = {
     Spin = 60,
-    Margin = 40,
+    Margin = 15,
+    Pushers = {"BodyVelocity", "BodyForce", "BodyThrust", "LinearVelocity", "VectorForce"},
 }
 
+local HOLD_REACH = 25
+
 Modules.Protection.FlingScope = Scope.new(Root)
+Modules.Protection.PushScope = Scope.new(Root)
 Modules.Protection.HoldScope = Scope.new(Root)
 Modules.Protection.WaterScope = Scope.new(Root)
 
@@ -955,9 +983,41 @@ function Modules.Protection:StopFling()
     end
 end
 
+function Modules.Protection:RemovePusher(pusher)
+    local part = pusher.Parent
+    local isOnBody = part and part:IsA("BasePart") and part.Parent == Modules.Character.Model
+    if not isOnBody or not table.find(FLING.Pushers, pusher.ClassName) then
+        return
+    end
+    pusher:Destroy()
+    local root = Modules.Character.Root
+    root.AssemblyLinearVelocity = Vector3.new(0, math.min(root.AssemblyLinearVelocity.Y, 0), 0)
+end
+
+function Modules.Protection:WatchPushers()
+    self.PushScope:Clean()
+    local model = Modules.Character.Model
+    if not model then
+        return
+    end
+    self.PushScope:Connect(model.DescendantAdded, function(object)
+        if table.find(FLING.Pushers, object.ClassName) then
+            task.defer(self.RemovePusher, self, object)
+        end
+    end)
+    for _, object in model:GetDescendants() do
+        self:RemovePusher(object)
+    end
+end
+
 function Modules.Protection:SetAntiFling(enabled)
     self.FlingScope:Clean()
+    self.PushScope:Clean()
     if enabled then
+        self:WatchPushers()
+        self.FlingScope:Connect(Modules.Character.Spawned.Event, function()
+            self:WatchPushers()
+        end)
         self.FlingScope:Connect(Services.RunService.Heartbeat, function()
             self:StopFling()
         end)
@@ -1008,22 +1068,36 @@ function Modules.Protection:MoveHold(move, ...)
     return success and result
 end
 
+function Modules.Protection:IsAtHold()
+    local held = self.HeldCFrame
+    return not held or (held.Position - Modules.Character.Root.Position).Magnitude <= HOLD_REACH
+end
+
+function Modules.Protection:CanHold()
+    if PlayerData.MachineInUse.Value then
+        return false
+    end
+    local job = Modules.Control.Current
+    return not job or job.StaysInPlace ~= nil and job.StaysInPlace() and self:IsAtHold()
+end
+
 function Modules.Protection:UpdateHold()
     if self.IsMoving or not Modules.Character:IsAlive() then
         return
     end
+    local canHold = self:CanHold()
     if not self.HeldCFrame then
-        local place = Modules.Combat.FollowPlace or Modules.Combat.Place or Modules.Control.Home
+        local place = not canHold and ( Modules.Combat.FollowPlace or Modules.Combat.Place or Modules.Control.Home)
         self.HeldCFrame = place and place.CFrame or Modules.Character.Root.CFrame
     end
     if not self.HoldAlign or self.HoldAlign.Parent ~= Modules.Character.Root then
         self:AttachHold()
     end
-    local free = not Modules.Control.Current and not PlayerData.MachineInUse.Value
-    if free and not self.HoldAlign.Enabled then
+    if canHold and not self.HoldAlign.Enabled then
         Modules.Character:MoveTo(self.HeldCFrame)
+        self.HoldAlign.Position = self.HeldCFrame.Position
     end
-    self.HoldAlign.Enabled = free
+    self.HoldAlign.Enabled = canHold
 end
 
 function Modules.Protection:SetHoldPosition(enabled)
@@ -2796,9 +2870,10 @@ local PLACES = {
     MainIslandRadius = 1300,
 }
 local TRAVEL = {
-    Attempts = 2,
+    Attempts = 6,
     Pause = 5,
-    Timeout = 3,
+    SettleSeconds = 0.3,
+    Timeout = 2,
     ArrivalSeconds = 0.5,
     StreamTimeout = 5,
     RefusedSeconds = 60,
@@ -2958,7 +3033,7 @@ function Modules.Machines:TravelTo(map)
         if not circle or not Modules.Character:MoveTo(CFrame.new(circle.Position + Vector3.yAxis * 4)) then
             return false
         end
-        task.wait(0.3)
+        task.wait(TRAVEL.SettleSeconds + Modules.Reps:Ping() / 1000)
         Remotes.Travel:InvokeServer("travelToArea", area)
         local arrived = waitUntil(TRAVEL.Timeout, function()
             return self:IsInMap(map)
@@ -2972,7 +3047,10 @@ end
 
 function Modules.Machines:Travel(entry)
     local map = entry.Model:GetAttribute("MapId")
-    return not map or self:TravelTo(map)
+    if not map and not self:ExitOf(PlayerData.CurrentMap.Value) then
+        return true
+    end
+    return self:TravelTo(map or PLACES.MainWorld)
 end
 
 function Modules.Machines:IsForbidden(machine)
@@ -3502,6 +3580,9 @@ Modules.Training.ToolJob = Modules.Control:Add({
     Name = "Auto Tool",
     Priority = Modules.Control.Priority.Training + 0.6,
     Interval = 0,
+    StaysInPlace = function()
+        return true
+    end,
     NeedsPlace = function()
         return true
     end,
@@ -3733,6 +3814,7 @@ function Modules.Farming:UpdateStation()
     local preference = `{Modules.Training.Gym}/{Modules.Training.Exercise}`
     if self.Preference and self.Preference ~= preference then
         self.Station = nil
+        self.Filler = nil
         Modules.Machines.Boarded = machine
         Modules.Training:DropTools()
     end
@@ -3741,18 +3823,25 @@ function Modules.Farming:UpdateStation()
         if machine ~= Modules.Machines.Boarded then
             Modules.Machines.Boarded = nil
             self.Station = Modules.Machines:Find(machine) or self.Station
+            self.Filler = nil
         end
         return
     end
     local tool = Modules.Training:HeldTool()
-    if tool then
+    if tool and tool.Title ~= self.Filler then
         tool.Place = Modules.Control:Here()
         self.Station = tool
+        self.Filler = nil
     end
 end
 
 function Modules.Farming:ForgetStation()
+    if self.Filler and self:UsesTool() then
+        Modules.Training:DropTools()
+        Modules.Training:HoldTool(self.Station.Title)
+    end
     self.Station = nil
+    self.Filler = nil
     self.Preference = nil
     if not Modules.Control.Current then
         Modules.Machines.Boarded = nil
@@ -3783,25 +3872,63 @@ function Modules.Farming:HoldStationTool(station)
     return Modules.Training:HoldTool(station.Title) and station
 end
 
-function Modules.Farming:ReachStation()
+function Modules.Farming:CanLift(tool)
+    return tool.Needed <= PlayerData.Leaderstats.Strength.Value
+end
+
+function Modules.Farming:PickStationTool(station)
+    if self:CanLift(station) then
+        self.Filler = nil
+        return station
+    end
+    for _, tool in Modules.Training:Tools() do
+        if self:CanLift(tool) then
+            tool.Place = station.Place
+            self.Filler = tool.Title
+            return tool
+        end
+    end
+    return nil
+end
+
+function Modules.Farming:ReachTool(station)
+    local tool = self:PickStationTool(station)
+    local held = tool and waitUntil(STALL.ToolSeconds, function()
+        return not Modules.Character:IsAlive() or self:HoldStationTool(tool)
+    end)
+    return held and Modules.Character:IsAlive() and tool or nil
+end
+
+function Modules.Farming:ReachStation(takesBest)
     self:UpdateStation()
     local station = self.Station
     if station and station.Place then
-        local canLift = station.Needed <= PlayerData.Leaderstats.Strength.Value
-        local held = canLift and waitUntil(STALL.ToolSeconds, function()
-            return not Modules.Character:IsAlive() or self:HoldStationTool(station)
-        end)
-        if held or not Modules.Character:IsAlive() then
-            return held and station or nil
+        local tool = self:ReachTool(station)
+        if tool or not Modules.Character:IsAlive() then
+            return tool
         end
         self.Station = nil
+        self.Filler = nil
         Modules.Training:DropTools()
-        return Modules.Machines:Board(self:PickStation())
-    end
-    if station and Modules.Machines:IsUsable(station) then
+    elseif station and not takesBest and Modules.Machines:IsUsable(station) then
         return Modules.Machines:Reach(station)
     end
     return Modules.Machines:Board(self:PickStation())
+end
+
+function Modules.Farming:IsRightTool()
+    return not self:UsesTool() or self:CanLift(self.Station) == (self.Filler == nil)
+end
+
+function Modules.Farming:UsesTool()
+    return self.Station ~= nil and self.Station.Place ~= nil
+end
+
+function Modules.Farming:StopTool()
+    if self.IsLifting then
+        self.IsLifting = false
+        Modules.Protection:ReleaseHold()
+    end
 end
 
 function Modules.Farming:IsTrainingFor(entry, seconds)
@@ -3851,6 +3978,7 @@ function Modules.Farming:Train(entry, condition)
     local retriesSoon = misses > 0 and misses <= STALL.PetRetries
     local isTraining = self:IsTrainingFor(entry, retriesSoon and STALL.PetRetrySeconds or TRAINING.BoardSeconds)
     local stalled = false
+    self.IsLifting = entry.Model == nil
     Modules.Reps:Fast(entry.RepTime, function()
         if not isTraining() or condition and not condition() or self:HasLostPets() then
             return false
@@ -3858,6 +3986,7 @@ function Modules.Farming:Train(entry, condition)
         stalled = self:HasStalled(entry)
         return not stalled
     end)
+    self:StopTool()
     if stalled then
         self:StartOver(entry)
     end
@@ -3878,6 +4007,19 @@ function Modules.Farming:Grow(condition)
     if entry then
         self:Train(entry, function()
             return (not condition or condition()) and not self:HasBetterMachine(entry)
+        end)
+    end
+end
+
+function Modules.Farming:GrowAtStation(condition)
+    self:WearStrengthPets()
+    local entry = self:ReachStation(true)
+    if entry then
+        self:Train(entry, function()
+            if not condition() then
+                return false
+            end
+            return entry.Model and not self:HasBetterMachine(entry) or not entry.Model and self:IsRightTool()
         end)
     end
 end
@@ -4033,13 +4175,19 @@ Modules.Farming.RebirthJob = Modules.Control:Add({
     Name = "Fast Rebirth",
     Priority = Modules.Control.Priority.Training,
     Interval = 0,
+    NeedsPlace = function()
+        return Modules.Farming:UsesTool()
+    end,
+    StaysInPlace = function()
+        return Modules.Farming.IsLifting == true
+    end,
     Run = function()
         if Modules.Farming.Target and PlayerData.Leaderstats.Rebirths.Value >= Modules.Farming.Target then
             Modules.Farming.RebirthSwitch:Set(false)
             task.wait(1)
             return
         end
-        Modules.Farming:Grow(function()
+        Modules.Farming:GrowAtStation(function()
             return not Modules.Farming:HasEnoughStrength()
         end)
         if Modules.Farming:HasEnoughStrength() then
@@ -4047,6 +4195,7 @@ Modules.Farming.RebirthJob = Modules.Control:Add({
         end
     end,
     Stop = function()
+        Modules.Farming:StopTool()
         Modules.Farming:RestorePets()
     end,
 })
@@ -4056,17 +4205,22 @@ Modules.Farming.StrengthJob = Modules.Control:Add({
     Priority = Modules.Control.Priority.Training + 0.1,
     Interval = 0,
     NeedsPlace = function()
-        local station = Modules.Farming.Station
-        return station ~= nil and station.Place ~= nil
+        return Modules.Farming:UsesTool()
+    end,
+    StaysInPlace = function()
+        return Modules.Farming.IsLifting == true
     end,
     Run = function()
         Modules.Farming:WearStrengthPets()
         local entry = Modules.Farming:ReachStation()
         if entry then
-            Modules.Farming:Train(entry)
+            Modules.Farming:Train(entry, function()
+                return Modules.Farming:IsRightTool()
+            end)
         end
     end,
     Stop = function()
+        Modules.Farming:StopTool()
         Modules.Farming:RestorePets()
     end,
 })
@@ -4373,6 +4527,7 @@ function Modules.Combat:Depart(place)
         self:StopWatching()
     end
     self.Place = self.Place or place
+    Modules.Protection:ReleaseHold()
 end
 
 function Modules.Combat:Watch(subject)
@@ -4686,6 +4841,9 @@ Modules.Combat.AuraJob = Modules.Control:Add({
     Priority = Modules.Control.Priority.Kill + 0.1,
     Interval = 0,
     ReturnsHome = true,
+    StaysInPlace = function()
+        return Modules.Combat.Place == nil
+    end,
     Ready = function()
         return Modules.Combat:PickAura() ~= nil
     end,
@@ -5109,9 +5267,12 @@ do
         Height = 40,
         EntryShare = 0.8,
         Slack = 30,
-        RefusedPause = 60,
+        RefusedPause = 15,
+        LongestPause = 240,
         EntryAttempts = 3,
+        EntryHeight = 150,
         StreamSeconds = 5,
+        LoadSeconds = 15,
         ChristmasHitSeconds = 1.2,
     }
     local WALK = {
@@ -5123,6 +5284,22 @@ do
         Flat = Vector3.new(1, 0, 1),
         Slope = 0.6,
         DetourSeconds = 0.3,
+    }
+    local FLY = {
+        Clearance = 10,
+        ReachShare = 0.85,
+        Orbit = 20,
+        Turn = 0.6,
+        Speed = 220,
+        Jump = 400,
+        Rise = 120,
+        Lead = 0.4,
+        HurtShare = 0.05,
+        HurtSeconds = 1,
+    }
+    local STUCK = {
+        Seconds = 8,
+        RespawnSeconds = 15,
     }
     local CHEST = {
         Share = 0.6,
@@ -5141,6 +5318,13 @@ do
         StallSeconds = 4,
     }
 
+    Modules.Bosses.Methods = {"Walk", "Fly"}
+    Modules.Bosses.Method = Modules.Bosses.Methods[1]
+    Modules.Bosses.Hurts = {}
+    Modules.Bosses.HitAt = 0
+    Modules.Bosses.IdleSeconds = 0
+    Modules.Bosses.Recoveries = 0
+    Modules.Bosses.Respawned = setmetatable({}, {__mode = "k"})
     Modules.Bosses.UseBestPets = true
     Modules.Bosses.GrowsBody = true
     Modules.Bosses.OpensChests = true
@@ -5150,6 +5334,7 @@ do
     Modules.Bosses.Refused = setmetatable({}, {__mode = "k"})
     Modules.Bosses.GrowUntil = setmetatable({}, {__mode = "k"})
     Modules.Bosses.HoldScope = Scope.new(Root)
+    Modules.Bosses.FlyScope = Scope.new(Root)
 
     function Modules.Bosses:Titles()
         local titles = {}
@@ -5250,11 +5435,25 @@ do
         return math.ceil(math.max(info.PowerRequirement, math.min(quickEnough, info.DamageCap)))
     end
 
+    function Modules.Bosses:Refuse(list, key)
+        local known = list[key]
+        local pause = known and math.min(known.Pause * 2, ARENA.LongestPause) or ARENA.RefusedPause
+        list[key] = {
+            Pause = pause,
+            Until = os.clock() + pause,
+        }
+    end
+
+    function Modules.Bosses:IsRefused(list, key)
+        local known = list[key]
+        return known ~= nil and os.clock() < known.Until
+    end
+
     function Modules.Bosses:CanEnter(map)
         if Modules.Machines:IsInMap(map) then
             return true
         end
-        if os.clock() < (self.RefusedMaps[map] or 0) then
+        if self:IsRefused(self.RefusedMaps, map) then
             return false
         end
         if Modules.Machines:IsMainWorld(map) then
@@ -5266,10 +5465,12 @@ do
 
     function Modules.Bosses:Travel(map)
         if Modules.Machines:TravelTo(map) then
+            self.RefusedMaps[map] = nil
             return Modules.Character:IsAlive()
         end
         if Modules.Character:IsAlive() then
-            self.RefusedMaps[map] = os.clock() + ARENA.RefusedPause
+            self:Refuse(self.RefusedMaps, map)
+            Modules.Errors:Report("Auto Boss", `Could not travel to {splitWords(map)}`)
         end
         return false
     end
@@ -5323,7 +5524,7 @@ do
         if not self.Selected[boss.Title] or not self:CanEnter(boss.Map) then
             return false
         end
-        if os.clock() < (self.Refused[boss.Model] or 0) then
+        if self:IsRefused(self.Refused, boss.Model) then
             return false
         end
         local info = boss.Info
@@ -5453,15 +5654,19 @@ do
     end
 
     function Modules.Bosses:Locate(boss)
-        if boss.Center then
+        if boss.IsLocated then
             return
         end
         local marker = self:FindTagged(boss.SpawnTag, boss.SpawnId)
-        local center = marker and marker.Position or boss.Model:GetPivot().Position
-        LocalPlayer:RequestStreamAroundAsync(center, ARENA.StreamSeconds)
-        marker = marker or self:FindTagged(boss.SpawnTag, boss.SpawnId)
-        boss.Center = marker and marker.Position or center
-        boss.Radius = (marker and marker:GetAttribute("ArenaRadius") or boss.Radius) * ARENA.Share
+        if not boss.Center then
+            local center = marker and marker.Position or boss.Model:GetPivot().Position
+            LocalPlayer:RequestStreamAroundAsync(center, ARENA.StreamSeconds)
+            marker = marker or self:FindTagged(boss.SpawnTag, boss.SpawnId)
+        end
+        boss.IsLocated = marker ~= nil
+        boss.Center = marker and marker.Position or boss.Model:GetPivot().Position
+        boss.ArenaRadius = marker and marker:GetAttribute("ArenaRadius") or boss.ArenaRadius or boss.Radius
+        boss.Radius = boss.ArenaRadius * ARENA.Share
         boss.Limit = boss.Radius + ARENA.Slack
         boss.DodgeRange = boss.Tier.StompRadius + DODGE.Margin + ARENA.Slack
     end
@@ -5496,12 +5701,42 @@ do
         return best ~= nil and self:PlaceOn(best)
     end
 
+    function Modules.Bosses:HitboxOf(boss)
+        return boss.Model:FindFirstChild(Game.Bosses.BOSS_DAMAGE_HITBOX_NAME)
+    end
+
+    function Modules.Bosses:IsThere(boss)
+        return Modules.Character:IsAlive() and boss.Model:IsDescendantOf(workspace) and boss.Health() > 0
+    end
+
+    function Modules.Bosses:Float(position, center)
+        local root = Modules.Character.Root
+        local focus = Vector3.new(center.X, position.Y, center.Z)
+        local isAbove = (focus - position).Magnitude < 1
+        root.CFrame = isAbove and CFrame.new(position) or CFrame.lookAt(position, focus)
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end
+
     function Modules.Bosses:Enter(boss)
         self:Locate(boss)
-        if not Modules.Character:IsAlive() then
-            return false
-        end
-        return self:IsInArena(boss) or self:PlaceInArena(boss)
+        local hasEntered = false
+        waitUntil(ARENA.LoadSeconds, function()
+            if not self:IsThere(boss) then
+                return true
+            end
+            self:Locate(boss)
+            if self.Method == "Fly" then
+                hasEntered = self:HitboxOf(boss) ~= nil
+            else
+                hasEntered = self:IsInArena(boss) or self:PlaceInArena(boss)
+            end
+            if not hasEntered then
+                self:Float(boss.Center + Vector3.yAxis * ARENA.EntryHeight, boss.Center)
+            end
+            return hasEntered
+        end)
+        return hasEntered
     end
 
     function Modules.Bosses:ReadAttack(boss)
@@ -5804,16 +6039,22 @@ do
             return nil
         end
         self:Prepare(boss)
-        local hitbox = Modules.Character:IsAlive()
-            and self:Enter(boss)
-            and boss.Model:WaitForChild(Game.Bosses.BOSS_DAMAGE_HITBOX_NAME, ARENA.StreamSeconds)
+        local hitbox
+        if self:IsThere(boss) and self:Enter(boss) then
+            waitUntil(ARENA.LoadSeconds, function()
+                hitbox = self:HitboxOf(boss)
+                return hitbox ~= nil or not self:IsThere(boss)
+            end)
+        end
         if hitbox then
             self.Started = boss
             self.EntryMisses = 0
-        elseif Modules.Character:IsAlive() then
+            self.Refused[boss.Model] = nil
+        elseif self:IsThere(boss) then
             self.EntryMisses = self:IsStarted(boss) and self.EntryMisses + 1 or ARENA.EntryAttempts
             if self.EntryMisses >= ARENA.EntryAttempts then
-                self.Refused[boss.Model] = os.clock() + ARENA.RefusedPause
+                self:Refuse(self.Refused, boss.Model)
+                Modules.Errors:Report("Auto Boss", `Could not reach {boss.Title}`)
             else
                 task.wait(1)
             end
@@ -5829,12 +6070,159 @@ do
         if not wanted or wanted.Model ~= boss.Model then
             return false
         end
+        if self.Method == "Fly" then
+            return true
+        end
         if self.StuckCount >= WALK.StuckLimit or not self:IsNearFight(boss) then
             self.StuckCount = 0
             return self:PlaceInArena(boss)
         end
         return true
     end
+
+    function Modules.Bosses:WalkAround(boss, center)
+        local exit, isSafe = self:DodgeSpot(boss, center)
+        local spot = exit or not isSafe and self:FightSpot(boss, center)
+        if spot then
+            self:Walk(spot)
+        else
+            self:Stand(center)
+        end
+    end
+
+    function Modules.Bosses:FlySpot(boss, center)
+        local tier = boss.Tier
+        local own = Modules.Character.Root.Size.Y / 2
+        local safe = boss.Center.Y + math.max(tier.PunchHeight, tier.StompHeight) + own + FLY.Clearance
+        local reach = math.sqrt(math.max((tier.MaxHitDistance * FLY.ReachShare) ^ 2 - FLY.Orbit ^ 2, 0))
+        local angle = os.clock() * FLY.Turn
+        local spot = Vector3.new(
+            center.X + math.cos(angle) * FLY.Orbit,
+            math.min(safe, center.Y + reach),
+            center.Z + math.sin(angle) * FLY.Orbit
+        )
+        local attack = self.Hurts[boss.Title] and self:ReadAttack(boss)
+        if attack and attack.Remaining < FLY.Lead and self:IsHit(attack, spot) then
+            return spot + Vector3.yAxis * FLY.Rise, true
+        end
+        return spot, false
+    end
+
+    function Modules.Bosses:Fly(boss, center, step)
+        local position = Modules.Character.Root.Position
+        local spot, isEscaping = self:FlySpot(boss, center)
+        local way = spot - position
+        local stride = FLY.Speed * step
+        if not isEscaping and way.Magnitude > stride and way.Magnitude < FLY.Jump then
+            spot = position + way.Unit * stride
+        end
+        self:Float(spot, center)
+    end
+
+    function Modules.Bosses:StartFlying(boss, hitbox)
+        self.FlyScope:Clean()
+        self.FlyScope:Connect(Services.RunService.Heartbeat, function(step)
+            if self.Method ~= "Fly" or not hitbox.Parent or not Modules.Character:IsAlive() then
+                return
+            end
+            local moved = Modules.Training.MovedPart
+            local center = moved and moved.Part == hitbox and moved.CFrame.Position or hitbox.Position
+            self:Fly(boss, center, step)
+        end)
+    end
+
+    function Modules.Bosses:WatchHealth(boss)
+        local humanoid = Modules.Character.Humanoid
+        local health = humanoid and humanoid.Health or 0
+        local lost = (self.OwnHealth or health) - health
+        self.OwnHealth = health
+        if self.Method == "Fly" and humanoid and lost > humanoid.MaxHealth * FLY.HurtShare and self:WasAttacked(boss) then
+            self.Hurts[boss.Title] = true
+        end
+    end
+
+    function Modules.Bosses:WatchDamage(boss, hitbox)
+        local health = boss.Health()
+        local hasHit = self.HitAt > (self.CheckedHitAt or 0) or not self.SeesHits and health < (self.SeenHealth or health)
+        self.CheckedHitAt = os.clock()
+        self.SeenHealth = health
+        if hasHit then
+            self.IdleSeconds = 0
+            self.Recoveries = 0
+            return true
+        end
+        local distance = (hitbox.Position - Modules.Character.Root.Position).Magnitude
+        if distance <= boss.Tier.MaxHitDistance and not boss.Model:GetAttribute("BossEmerging") then
+            self.IdleSeconds += 1
+        end
+        if self.IdleSeconds < STUCK.Seconds then
+            return true
+        end
+        self.IdleSeconds = 0
+        return self:Recover(boss)
+    end
+
+    function Modules.Bosses:ResetTouch()
+        if self.ForcedTouchFor then
+            self.ForcedTouchFor = nil
+            Modules.Training.FiresTouch = nil
+        end
+    end
+
+    function Modules.Bosses:WasAttacked(boss)
+        local impact = boss.Model:GetAttribute("BossAttackImpactTime")
+        local passed = impact and workspace:GetServerTimeNow() - impact
+        return passed ~= nil and math.abs(passed) <= FLY.HurtSeconds
+    end
+
+    function Modules.Bosses:Recover(boss)
+        self.Recoveries += 1
+        Modules.Errors:Report("Auto Boss", `No damage on {boss.Title}, starting again`)
+        Modules.Training:DropTools()
+        Modules.Training.Animator = nil
+        if self.Recoveries % 2 == 1 then
+            Modules.Training.FiresTouch = nil
+            return true
+        end
+        if self.Recoveries == 2 or self.Respawned[boss.Model] then
+            self.ForcedTouchFor = boss.Model
+            Modules.Training.FiresTouch = false
+            return true
+        end
+        self.Respawned[boss.Model] = true
+        Modules.Training.FiresTouch = nil
+        Modules.Character.Humanoid.Health = 0
+        Modules.Character:WaitForLife(STUCK.RespawnSeconds)
+        return false
+    end
+
+    function Modules.Bosses:SetEnabled(enabled)
+        if enabled then
+            table.clear(self.Refused)
+            table.clear(self.RefusedMaps)
+            table.clear(self.SkippedChests)
+            self.IdleSeconds = 0
+            self.Recoveries = 0
+            Modules.Training.FiresTouch = nil
+            Modules.Training.Animator = nil
+        end
+        Modules.Control:SetEnabled(self.Job, enabled)
+    end
+
+    function Modules.Bosses:WatchHits()
+        local event = Events:FindFirstChild("guiDamageEvent")
+        if not event then
+            return
+        end
+        Root:Connect(event.OnClientEvent, function(kind)
+            if kind == "bossDamageShow" then
+                self.HitAt = os.clock()
+                self.SeesHits = true
+            end
+        end)
+    end
+
+    Modules.Bosses:WatchHits()
 
     function Modules.Bosses:Fight(boss)
         local hitbox = self:FindHitbox(boss)
@@ -5843,23 +6231,26 @@ do
         end
         self.AttackSequence = nil
         self.StuckCount = 0
+        self.OwnHealth = nil
+        self.SeenHealth = nil
         local punchAt = 0
         local checkAt = os.clock() + 1
+        if self.ForcedTouchFor and self.ForcedTouchFor ~= boss.Model then
+            self:ResetTouch()
+        end
+        self:StartFlying(boss, hitbox)
         while self:IsFightable(boss) and hitbox.Parent do
             local now = os.clock()
             if now >= checkAt then
                 checkAt = now + 1
-                if not self:ShouldContinue(boss) then
+                self:Locate(boss)
+                if not self:WatchDamage(boss, hitbox) or not self:ShouldContinue(boss) then
                     break
                 end
             end
-            local center = hitbox.Position
-            local exit, isSafe = self:DodgeSpot(boss, center)
-            local spot = exit or not isSafe and self:FightSpot(boss, center)
-            if spot then
-                self:Walk(spot)
-            else
-                self:Stand(center)
+            self:WatchHealth(boss)
+            if self.Method ~= "Fly" then
+                self:WalkAround(boss, hitbox.Position)
             end
             if now >= punchAt then
                 punchAt = now + PUNCH.Resend
@@ -5868,7 +6259,12 @@ do
             end
             Services.RunService.Heartbeat:Wait()
         end
+        self.FlyScope:Clean()
+        self:WatchHealth(boss)
         self:Stand()
+        if self.Method == "Fly" and Modules.Character:IsAlive() and Modules.Machines:IsInMap(boss.Map) then
+            self:PlaceInArena(boss)
+        end
         if boss.Health() <= 0 and Modules.Character:IsAlive() then
             self:AwaitChest()
         end
@@ -6015,6 +6411,8 @@ do
             Modules.Bosses.Target = nil
         end,
         Stop = function()
+            Modules.Bosses.FlyScope:Clean()
+            Modules.Bosses:ResetTouch()
             Modules.Bosses.Target = nil
             Modules.Bosses.ChestUntil = nil
             Modules.Bosses:Stand()
@@ -6313,8 +6711,9 @@ end
 
 local function canTrainStrength(needsMachine)
     local strengthJob = Modules.Farming.StrengthJob
-    local isFarming = strengthJob.Enabled and not (needsMachine and strengthJob:NeedsPlace())
-    if isFarming or Modules.Farming.RebirthJob.Enabled or Modules.Control:IsReady(Modules.Training.MachineJob) then
+    local isEnabled = strengthJob.Enabled or Modules.Farming.RebirthJob.Enabled
+    local isFarming = isEnabled and not (needsMachine and Modules.Farming:UsesTool())
+    if isFarming or Modules.Control:IsReady(Modules.Training.MachineJob) then
         return false
     end
     return Modules.Training:IsPossible("Quest Strength", function()
@@ -8723,6 +9122,7 @@ local KEYWORDS = {
     ["Health"] = "hp, life, health bar",
     ["Next Boss"] = "timer, countdown, spawn, when",
     ["Max Size and Speed"] = "big, giant, fast, run, dodge, size 12",
+    ["Kill Method"] = "walk, fly, hover, float, air, mode, style, dodge",
     ["Best Boss Pets"] = "equip best, boss damage, auto equip",
     ["Open Chests"] = "loot, rewards, collect, claim",
     ["Christmas Bosses"] = "cookie crusher, yeti, krampus, winter, event",
@@ -8827,7 +9227,6 @@ local Window = Library:CreateWindow({
     Description = `Muscle Legends V{VERSION}`,
     Keywords = KEYWORDS,
     Folder = "MuscleLegends",
-    Logo = Environment.SilenceLogo or LINKS.Root .. "assets/silence-logo-square.png",
     ToggleKey = Enum.KeyCode.RightShift,
     Greetings = TextsLoaded and Texts.Greetings or nil,
     Translations = LINKS.Root .. "Scripts/MuscleLegends/Languages/{}.json",
@@ -9597,14 +9996,15 @@ do
 end
 
 function Modules.Farming:SetJob(job, enabled)
-    if job == self.StrengthJob then
+    local other = job == self.StrengthJob and self.RebirthJob or self.StrengthJob
+    if not other.Enabled then
         self:ForgetStation()
     end
     Modules.Control:SetEnabled(job, enabled)
     if enabled then
         Modules.Tracker:RestartPace()
     end
-    if enabled and job == self.StrengthJob then
+    if enabled and not other.Enabled then
         self:FindStation()
     end
     if enabled and Modules.Tracker.PaceSwitch:GetSaved() == nil then
@@ -10031,6 +10431,16 @@ do
             Modules.Bosses.GrowsBody = enabled
         end,
     })
+    BossSection:Dropdown({
+        Title = "Kill Method",
+        Icon = "swords",
+        Color = COLORS.Blue,
+        Values = Modules.Bosses.Methods,
+        Default = Modules.Bosses.Method,
+        Callback = function(method)
+            Modules.Bosses.Method = method
+        end,
+    })
     BossSection:Switch({
         Title = "Best Boss Pets",
         Icon = "paw-print",
@@ -10061,7 +10471,7 @@ do
         Icon = "swords",
         Color = COLORS.Red,
         Callback = function(enabled)
-            Modules.Control:SetEnabled(Modules.Bosses.Job, enabled)
+            Modules.Bosses:SetEnabled(enabled)
         end,
     })
     refreshPage(Tabs.Bosses, "Bosses Page", 0.5, function()

@@ -4,23 +4,6 @@ local DISCORD = "https://discord.gg/9eFf93Kg8D"
 local GITHUB = "https://github.com/silencedevs/SilenceScripts"
 local ROOT = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/"
 local SCRIPTS = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/"
-local SEASONS = {
-    {Logo = "new-year", From = "12-31", To = "12-31"},
-    {Logo = "new-year", From = "01-01", To = "01-02"},
-    {Logo = "valentines-day", From = "02-14", To = "02-14"},
-    {Logo = "lunar-new-year", From = "2027-02-06", To = "2027-02-07"},
-    {Logo = "ramadan", From = "2027-02-08", To = "2027-03-10"},
-    {Logo = "st-patricks-day", From = "03-17", To = "03-17"},
-    {Logo = "easter", From = "2027-03-26", To = "2027-03-29"},
-    {Logo = "april-fools", From = "04-01", To = "04-01"},
-    {Logo = "birthday", From = "05-28", To = "05-28"},
-    {Logo = "pride", From = "06-01", To = "06-30"},
-    {Logo = "independence-day", From = "07-04", To = "07-04"},
-    {Logo = "diwali", From = "2027-10-29", To = "2027-10-29"},
-    {Logo = "halloween", From = "10-01", To = "10-31"},
-    {Logo = "thanksgiving", From = "2027-11-25", To = "2027-11-25"},
-    {Logo = "christmas", From = "12-01", To = "12-30"},
-}
 
 local environment = type(getgenv) == "function" and getgenv() or _G
 
@@ -128,20 +111,6 @@ local function lastScript()
     return ok and type(url) == "string" and string.sub(url, 1, #SCRIPTS) == SCRIPTS and url or nil
 end
 
-local function seasonLogo()
-    local date = os.date("*t")
-    local today = string.format("%04d-%02d-%02d", date.year, date.month, date.day)
-    for _, season in SEASONS do
-        local day = string.sub(today, -#season.From)
-        if day >= season.From and day <= season.To then
-            return ROOT .. "assets/silence-logo-" .. season.Logo .. ".png"
-        end
-    end
-    return ROOT .. "assets/silence-logo-square.png"
-end
-
-environment.SilenceLogo = seasonLogo()
-
 local function start()
     import("Loader/Supported.luau")
 
@@ -184,7 +153,6 @@ texts = loaded and texts or {}
 environment.SilencePrompt = Library:CreateKeyPrompt({
     Title = "Silence",
     Description = "Enter the key to use Silence.",
-    Logo = environment.SilenceLogo,
     Accent = Color3.fromHex("E5242A"),
     Greetings = texts.Greetings,
     Translations = texts.Translations,

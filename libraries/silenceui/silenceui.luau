@@ -714,6 +714,36 @@ function Library:GetImage(source)
     return nil
 end
 
+local LOGOS = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/assets/silence-logo-"
+-- Holidays that move carry a year and need new dates every year.
+local SEASONS = {
+    {Logo = "new-year", From = "12-31", To = "12-31"},
+    {Logo = "new-year", From = "01-01", To = "01-02"},
+    {Logo = "valentines-day", From = "02-14", To = "02-14"},
+    {Logo = "lunar-new-year", From = "2027-02-06", To = "2027-02-07"},
+    {Logo = "ramadan", From = "2027-02-08", To = "2027-03-10"},
+    {Logo = "st-patricks-day", From = "03-17", To = "03-17"},
+    {Logo = "easter", From = "2027-03-26", To = "2027-03-29"},
+    {Logo = "april-fools", From = "04-01", To = "04-01"},
+    {Logo = "birthday", From = "05-28", To = "05-28"},
+    {Logo = "pride", From = "06-01", To = "06-30"},
+    {Logo = "independence-day", From = "07-04", To = "07-04"},
+    {Logo = "diwali", From = "2027-10-29", To = "2027-10-29"},
+    {Logo = "halloween", From = "10-01", To = "10-31"},
+    {Logo = "thanksgiving", From = "2027-11-25", To = "2027-11-25"},
+    {Logo = "christmas", From = "12-01", To = "12-30"},
+}
+
+-- The Silence logo of today. Windows and key prompts without a Logo use it, Logo = false shows none.
+function Library:GetLogo()
+    local today = os.date("%Y-%m-%d")
+    for _, season in ipairs(SEASONS) do
+        local day = string.sub(today, -#season.From)
+        if day >= season.From and day <= season.To then return LOGOS .. season.Logo .. ".png" end
+    end
+    return LOGOS .. "square.png"
+end
+
 ---------------------------------------------------------------- window
 
 local Tab = {}
@@ -1486,7 +1516,7 @@ local function newBase(options)
         Connections = {}, Bindings = {}, Flat = options.LiquidGlass == false,
         Accent = options.Accent, Tinted = false, TintedIcons = false, Greetings = options.Greetings, Banners = {},
         Quality = options.Quality or "Auto", Reduced = options.Quality == "Low",
-        Logo = Library:GetImage(options.Logo), LogoColor = options.LogoBackground or Color3.new(),
+        Logo = options.Logo ~= false and Library:GetImage(options.Logo or Library:GetLogo()) or nil, LogoColor = options.LogoBackground or Color3.new(),
     }, Window)
     base.Theme = setmetatable({}, {__index = function(_, token)
         if token == "Accent" and base.Accent then return base.Accent end
@@ -4102,7 +4132,8 @@ function Library:CreateKeyPrompt(options)
         return glass
     end
 
-    local field = glassPanel({Name = "Field", Position = UDim2.fromOffset(24, 196), Size = UDim2.new(1, -48, 0, 50)}).Content
+    local input = glassPanel({Name = "Field", Position = UDim2.new(0.5, 0, 0, 221), Size = UDim2.new(1, -48, 0, 50)})
+    local field = input.Content
     prompt:_icon("key-round", 18, "Tertiary", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 19, 0.5, 0)}, field)
     local box = create("TextBox", {
         BackgroundTransparency = 1, Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -68, 1, 0), FontFace = font(), TextSize = 16,
@@ -4111,6 +4142,10 @@ function Library:CreateKeyPrompt(options)
     prompt:_bind(box, "TextColor3", "Label")
     prompt:_bind(box, "PlaceholderColor3", "Tertiary")
     prompt:_say(box, "PlaceholderText", "Key")
+    input.Holder.Active = true
+    local down = select(2, prompt:_elastic(input))
+    prompt:_connect(input.Holder.InputBegan, down)
+    prompt:_connect(box.InputBegan, down)
 
     local status = line(252, 20, 13, "Secondary", {})
     local shown = 0
