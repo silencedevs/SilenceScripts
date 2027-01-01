@@ -65,7 +65,8 @@
     "Buy Upgrades": "ទិញការដំឡើង",
     "Buy Ultimates": "ទិញ Ultimates",
     "You need Perk Pets, fast Rebirth switches between Rebirth and Rep Packs": "ត្រូវការ Perk Pets, fast Rebirth ប្ដូររវាង Rebirth និង Rep Packs",
-    "Your Rebirth Packs": "Rebirth Packs របស់អ្នក",
+    "Rebirth Pets": "សត្វចិញ្ចឹម Rebirth",
+    "Rebirth Auras": "Rebirth Auras",
     "Stop at Rebirths": "ឈប់នៅ Rebirths",
     "Never": "មិនដែល",
     "Auto Rebirth": "Rebirth ស្វ័យប្រវត្តិ",
@@ -561,5 +562,14 @@
     "This only works on a FEW Executors! Madium works, Delta doesnt for example": "វាដំណើរការតែលើ executor មួយចំនួនតូចប៉ុណ្ណោះ! Madium ដំណើរការ ប៉ុន្តែ Delta ជាឧទាហរណ៍ មិនដំណើរការទេ",
     "Click to copy it, then report it on Discord.": "ចុចដើម្បីចម្លង រួចរាយការណ៍វានៅ Discord។",
     "Copied. Please report it on Discord.": "បានចម្លង។ សូមរាយការណ៍វានៅ Discord។",
-    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "executor របស់អ្នកមិនអាចប្រើមុខងារខ្លះបានទេ៖ Boss, Enchant, Gym Mastery, ការដំឡើងកម្រិត និងហាងព្រឹត្តិការណ៍។"
+    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "executor របស់អ្នកមិនអាចប្រើមុខងារខ្លះបានទេ៖ Boss, Enchant, Gym Mastery, ការដំឡើងកម្រិត និងហាងព្រឹត្តិការណ៍។",
+    "stop rebirth, no rebirth, disable rebirth, prevent, accident": "បញ្ឈប់ rebirth, គ្មាន rebirth, បិទ rebirth, ការពារ, ចៃដន្យ",
+    "automation, training, train, workout, lift, gym, auto farm": "ស្វ័យប្រវត្តិ, ហ្វឹកហាត់, ហ្វឹក, workout, lift, gym, auto farm",
+    "automatic rebirth, normal rebirth, prestige, auto farm": "rebirth ស្វ័យប្រវត្តិ, rebirth ធម្មតា, prestige, auto farm",
+    "auto rebirth, quick rebirth, rebirth farm, rebirth packs, rebirth auras, prestige, auto farm": "auto rebirth, rebirth លឿន, rebirth farm, rebirth packs, rebirth auras, prestige, auto farm",
+    "reps per second, rps, speed, fast rep, limit, lag": "rep ក្នុងមួយវិនាទី, rps, ល្បឿន, fast rep, ដែនកំណត់, lag",
+    "strongest pets, strength pets, rep speed, swift samurai, packs": "សត្វខ្លាំងបំផុត, សត្វកម្លាំង, ល្បឿន rep, swift samurai, packs",
+    "walk, fly, hover, float, air, mode, style, dodge": "ដើរ, ហោះ, អណ្ដែត, លើអាកាស, របៀប, ស្ទីល, គេច",
+    "protein egg, tropical shake, boosts": "ស៊ុតប្រូតេអ៊ីន, tropical shake, boosts",
+    "tp, teleport, enchantment": "tp, teleport, enchantment, មន្តអាគម"
 }

@@ -1689,7 +1689,7 @@ function Window:_refit()
     local position = self:_inside(self.Position, size)
     self.PositionX:Snap(position.X)
     self.PositionY:Snap(position.Y)
-    self.IconSpot = Vector2.new(math.clamp(self.IconSpot.X, 40, viewport.X - 40), math.clamp(self.IconSpot.Y, barHeight() + 34, viewport.Y - 40))
+    self.IconSpot = self:_partIcons(self:_clampIcon(self.IconSpot))
     self:_morph()
 end
 
@@ -2306,6 +2306,142 @@ end
 -- the logo. The shell that does this stays on screen as the icon, so nothing is swapped at the end.
 local function iconSize() return isPhone() and 41 or 58 end
 
+-- Every script brings its own copy of SilenceUI, so the icons of all windows meet in the shared environment.
+local shared = type(getgenv) == "function" and getgenv() or _G
+shared.SilenceUIIcons = shared.SilenceUIIcons or {}
+local NAME = {Height = 20, MaxWidth = 120, Gap = 6, Padding = 16}
+local STACKED = 0.5 -- an icon covers at most this share of another one
+
+-- The other icons on the screen.
+function Window:_otherIcons()
+    local others = {}
+    for _, window in ipairs(shared.SilenceUIIcons) do
+        if window ~= self and window.Minimized and not window.Destroyed then table.insert(others, window) end
+    end
+    return others
+end
+
+local function nameFits(spot)
+    return spot.Y + iconSize() / 2 + NAME.Gap + NAME.Height <= workspace.CurrentCamera.ViewportSize.Y
+end
+
+local function isNear(window, other)
+    local apart = window.IconSpot - other.IconSpot
+    return math.abs(apart.X) < (window.NameWidth + other.NameWidth) / 2 + 2 and math.abs(apart.Y) < iconSize() + NAME.Height
+end
+
+-- With several icons on the screen each one gets a name. In a stack one name sits above and one below;
+-- of names that would still overlap, the front one stays.
+local function nameIcons()
+    for index = #shared.SilenceUIIcons, 1, -1 do
+        if shared.SilenceUIIcons[index].Destroyed then table.remove(shared.SilenceUIIcons, index) end
+    end
+    for _, window in ipairs(shared.SilenceUIIcons) do
+        window.NameAbove = not nameFits(window.IconSpot)
+        for _, other in ipairs(window:_otherIcons()) do
+            local height = window.IconSpot.Y - other.IconSpot.Y
+            if math.abs(height) < 4 then height = window.Gui.DisplayOrder - other.Gui.DisplayOrder end
+            if height < 0 and isNear(window, other) then window.NameAbove = true end
+        end
+    end
+    for _, window in ipairs(shared.SilenceUIIcons) do
+        local others = window:_otherIcons()
+        local shown = window.Minimized and #others > 0
+        for _, other in ipairs(others) do
+            local covered = window.NameAbove == other.NameAbove and other.Gui.DisplayOrder > window.Gui.DisplayOrder
+            if covered and isNear(window, other) then shown = false end
+        end
+        window.NameFade:To(shown and 1 or 0)
+        window:_morph()
+    end
+end
+
+function Window:_clampIcon(spot)
+    local viewport = workspace.CurrentCamera.ViewportSize
+    return Vector2.new(math.clamp(spot.X, 40, math.max(viewport.X - 40, 40)), math.clamp(spot.Y, barHeight() + 34, math.max(viewport.Y - 40, barHeight() + 34)))
+end
+
+-- Until the player has moved it, an icon takes the nearest free place beside the others.
+function Window:_findIconSpot()
+    if self.IconMoved then
+        self.IconSpot = self:_partIcons(self:_clampIcon(self.IconSpot))
+        return
+    end
+    local others = self:_otherIcons()
+    local function isFree(spot)
+        for _, other in ipairs(others) do
+            local apart = spot - other.IconSpot
+            if math.abs(apart.X) < (self.NameWidth + other.NameWidth) / 2 + NAME.Gap and math.abs(apart.Y) < iconSize() + NAME.Height + NAME.Gap * 2 then return false end
+        end
+        return true
+    end
+    local home = self.IconSpot
+    for step = 0, 400, 4 do
+        for _, side in ipairs({1, -1}) do
+            local spot = self:_clampIcon(home + Vector2.new(step * side, 0))
+            if isFree(spot) then
+                self.IconSpot = spot
+                return
+            end
+        end
+    end
+    self.IconSpot = self:_partIcons(home)
+end
+
+-- Keeps enough of every other icon visible.
+function Window:_partIcons(spot)
+    local distance = iconSize() * STACKED
+    for _ = 1, 3 do
+        for _, other in ipairs(self:_otherIcons()) do
+            local apart = spot - other.IconSpot
+            if apart.Magnitude < distance then
+                local push = (apart.Magnitude > 0.01 and apart.Unit or Vector2.xAxis) * distance
+                spot = self:_clampIcon(other.IconSpot + push)
+                -- At the edge of the screen there is only room on the other side.
+                if (spot - other.IconSpot).Magnitude < distance - 1 then spot = self:_clampIcon(other.IconSpot - push) end
+            end
+        end
+    end
+    return spot
+end
+
+-- An icon let go over another one settles into a tidy stack: beside, below or diagonal.
+function Window:_stackIcon()
+    local nearest
+    for _, other in ipairs(self:_otherIcons()) do
+        local distance = (self.IconSpot - other.IconSpot).Magnitude
+        if distance < iconSize() * 0.9 and (not nearest or distance < (self.IconSpot - nearest.IconSpot).Magnitude) then nearest = other end
+    end
+    if not nearest then return end
+    local apart = self.IconSpot - nearest.IconSpot
+    local angle = math.round(math.atan2(apart.Y, apart.X) / (math.pi / 4)) * (math.pi / 4)
+    local from, to = self.IconSpot, self:_partIcons(self:_clampIcon(nearest.IconSpot + Vector2.new(math.cos(angle), math.sin(angle)) * iconSize() * STACKED))
+    self.StackSpring = newSpring(0, 0.3, 0.8, function(value)
+        self.IconSpot = from:Lerp(to, value)
+        self:_morph()
+    end)
+    self.StackSpring:To(1, nil, nil, nameIcons)
+end
+
+function Window:_hasOpenNeighbour()
+    for _, window in ipairs(shared.SilenceUIIcons) do
+        if window ~= self and not window.Minimized and not window.Destroyed then return true end
+    end
+    return false
+end
+
+-- Puts the window before or behind all others.
+function Window:_order(front)
+    local order
+    for _, window in ipairs(shared.SilenceUIIcons) do
+        if window ~= self and not window.Destroyed then
+            local other = window.Gui.DisplayOrder
+            order = order and (front and math.max(order, other) or not front and math.min(order, other)) or other
+        end
+    end
+    if order then self.Gui.DisplayOrder = order + (front and 1 or -1) end
+end
+
 function Window:_buildIcon(options)
     self.IconSpot = Vector2.new(workspace.CurrentCamera.ViewportSize.X / 2, barHeight() + 34)
     local shell = create("Frame", {Name = "AppIcon", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, Active = true}, self.Gui)
@@ -2339,20 +2475,51 @@ function Window:_buildIcon(options)
     self.MorphMove = newSpring(0, 0.5, 0.84, function() self:_morph() end)
     self.IconSpring = newSpring(1, 0.3, 0.6, function(value) self.ShellZoom.Scale = value end)
 
+    local name = string.gsub(options.Description or "", "%s+[Vv]%d.*$", "")
+    if name == "" then name = self.Title end
+    self.NameWidth = iconSize() + 14
+    local tag = create("Frame", {Name = "Name", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0)}, shell)
+    corner(tag)
+    self:_bind(tag, "BackgroundColor3", "Window")
+    local label = self:_text({
+        Text = name, FontFace = font(SEMIBOLD), TextSize = 12, TextTransparency = 1, TextXAlignment = Enum.TextXAlignment.Center,
+        Position = UDim2.fromOffset(NAME.Padding / 2, 0), Size = UDim2.new(1, -NAME.Padding, 1, 0),
+    }, "Label", tag)
+    self.NameTag = tag
+    self.NameFade = newSpring(0, 0.25, 1, function(value)
+        value = math.clamp(value, 0, 1)
+        tag.Visible = value > 0
+        tag.BackgroundTransparency, label.TextTransparency = 1 - 0.9 * value, 1 - value
+    end)
+    self.NameFade:Snap(0)
+    local function fitName()
+        local width = math.min(textWidth(label.Text, 12, SEMIBOLD) + NAME.Padding + 2, NAME.MaxWidth)
+        self.NameWidth = math.max(width, iconSize() + 14)
+        tag.Size = UDim2.fromOffset(width, NAME.Height)
+    end
+    self:_connect(label:GetPropertyChangedSignal("Text"), fitName)
+    task.spawn(fitName)
+    table.insert(shared.SilenceUIIcons, self)
+    self:_order(true)
+
     local from, moved
     self:_drag(shell, function()
         if not self.Minimized then return false end
+        if self.StackSpring then self.StackSpring:Stop() end
         from, moved = self.IconSpot, false
         self.IconSpring:To(0.9, 0.2, 0.8)
     end, function(delta)
-        if delta.Magnitude > 6 then moved = true end
+        if delta.Magnitude > 6 and not moved then
+            moved, self.IconMoved = true, true
+            self:_order(self:_hasOpenNeighbour())
+        end
         if not moved then return end
-        local viewport = workspace.CurrentCamera.ViewportSize
-        self.IconSpot = Vector2.new(math.clamp(from.X + delta.X, 40, viewport.X - 40), math.clamp(from.Y + delta.Y, barHeight() + 34, viewport.Y - 40))
+        self.IconSpot = self:_partIcons(self:_clampIcon(from + Vector2.new(delta.X, delta.Y)))
         self:_morph()
+        nameIcons()
     end, function()
         self.IconSpring:To(1, 0.35, 0.6)
-        if not moved then self:Minimize(false) end
+        if moved then self:_stackIcon() else self:Minimize(false) end
     end)
 end
 
@@ -2367,6 +2534,7 @@ function Window:_morph()
     self.Shell.Position = self:_onScreen(lerp(self.Position.X, self.IconSpot.X, move), lerp(self.Position.Y, self.IconSpot.Y, move))
     self.CanvasZoom.Scale = math.max(width / self.Size.X, height / self.Size.Y)
     local radius = UDim.new(0, lerp(RADIUS * self.BaseScale, icon * 0.25, math.clamp(size, 0, 1)))
+    self.NameTag.Position = self.NameAbove and UDim2.new(0.5, 0, 0, -NAME.Gap - NAME.Height) or UDim2.new(0.5, 0, 1, NAME.Gap)
     self.ShellCorner.CornerRadius, self.ShellGroupCorner.CornerRadius, self.ShellRim.CornerRadius = radius, radius, radius
     local fade = math.clamp((size - 0.35) / 0.4, 0, 1)
     fade = fade * fade * (3 - 2 * fade)
@@ -2377,7 +2545,9 @@ end
 function Window:Minimize(minimized)
     minimized = minimized == true
     if self.Destroyed or (self.Minimized == true) == minimized then return end
+    if minimized then self:_findIconSpot() else self:_order(true) end
     self.Minimized = minimized
+    nameIcons()
     self:_closeMenu()
     -- The window moves into the shell once; a change of mind just turns the springs around.
     if self.Root.Parent ~= self.Canvas then
@@ -2788,8 +2958,10 @@ end
 function Window:_scan(query, step, pause)
     local hits = {}
     for _, tab in ipairs(self.Tabs) do
+        if tab.Hidden then continue end
         if self:_matches(tab.Title, query, step) then hits[tab] = true end
         for _, section in ipairs(tab.Sections) do
+            if section.Hidden then continue end
             local any = false
             for _, row in ipairs(section.Rows) do
                 if not row.Hidden and self:_matches(row.Search, query, step) then hits[row], any = true, true end
@@ -2921,7 +3093,7 @@ function Window:_showResults(searching, hits, text, keepScroll)
                 section:_place(tab:_getPage(), section.Order, section.Title or "", section.Title ~= nil)
             end
         end
-        tab.Row.Visible = not searching or found or hits[tab] == true
+        tab.Row.Visible = not tab.Hidden and (not searching or found or hits[tab] == true)
         tab._paint()
     end
     local function place(result, order)
@@ -2956,8 +3128,8 @@ end
 ---------------------------------------------------------------- tabs and sections
 
 function Window:Tab(options)
-    local tab = setmetatable({Window = self, Title = options.Title or "Tab", Flag = options.Flag or options.Title or "Tab", Sections = {}}, Tab)
-    local row = create("TextButton", {Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = #self.Tabs, BackgroundTransparency = 1}, self.TabList)
+    local tab = setmetatable({Window = self, Title = options.Title or "Tab", Flag = options.Flag or options.Title or "Tab", Hidden = options.Visible == false, Sections = {}}, Tab)
+    local row = create("TextButton", {Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = #self.Tabs, BackgroundTransparency = 1, Visible = not tab.Hidden}, self.TabList)
     corner(row)
     self:_bind(row, "BackgroundColor3", "Hover")
     self:_tile(options.Icon or "circle", options.Color, 28, {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0)}, row)
@@ -2980,7 +3152,7 @@ function Window:Tab(options)
         if self.Narrow then self:SetSidebar(false) end
     end)
     table.insert(self.Tabs, tab)
-    if not self.Selected then self:SelectTab(tab) end
+    if not self.Selected and not tab.Hidden then self:SelectTab(tab) end
     self:_captureSoon()
     return tab
 end
@@ -3056,6 +3228,7 @@ function Tab:Section(options)
     options = type(options) == "string" and {Title = options} or options or {}
     local section = setmetatable({
         Window = self.Window, Tab = self, Title = options.Title, Description = options.Description, Order = #self.Sections + 1, Rows = {},
+        Hidden = self.Hidden or options.Visible == false,
     }, Section)
     table.insert(self.Sections, section)
     if self.Opened then section:_update() end
@@ -3094,6 +3267,7 @@ end
 -- Decides which rows are visible, builds those shown for the first time (unless `onlyBuilt`) and rounds
 -- the outer ones. Returns how many are visible.
 function Section:_update(onlyBuilt)
+    if self.Hidden then return 0 end
     local window = self.Window
     local isOpen = window.Searching or self.Tab.Opened
     if not self.Frame then
@@ -3158,7 +3332,7 @@ function Section:_row(options, build, interactive, height)
     shareFrame()
     local row = {
         Options = options, Build = build, Interactive = interactive, Height = height or ROW, Order = #self.Rows + 1,
-        Left = options.Icon and 56 or 20, Hidden = options.Visible == false,
+        Left = options.Icon and 56 or 20, Hidden = self.Hidden or options.Visible == false,
         -- Looked up now, because Library:Clean() lets go of the icon pack.
         IconId = options.Icon and (Library:GetIcon(options.Icon) or ""),
         Title = options.Title and table.pack(options.Title),
@@ -3255,7 +3429,7 @@ end
 function Section:_register(options, element, kind)
     element.Kind = kind
     self.Window.LastElement = os.clock()
-    if options.Flag == false then return element end
+    if options.Flag == false or self.Hidden then return element end
     local window = self.Window
     local base = options.Flag or table.concat({self.Tab.Flag, self.Title or "", options.Title or kind}, "/")
     local flag, index = base, 1
@@ -3330,7 +3504,7 @@ function Section:Label(options)
             if value then window:_say(value, "Text", text, ...) end
         end,
         SetVisible = function(_, visible)
-            if row.Hidden == (visible ~= true) then return end
+            if self.Hidden or row.Hidden == (visible ~= true) then return end
             regainRights()
             row.Hidden = visible ~= true
             if window.Searching then return window:_refilter() end
@@ -4445,7 +4619,14 @@ function Window:_configValues()
     return values
 end
 
-function Window:SaveConfig(name) return self:_write("configs", name, {version = 1, values = self:_configValues()}) end
+-- Values of elements that are hidden here stay in the file.
+function Window:SaveConfig(name)
+    local values, saved = self:_configValues(), self:_read("configs", name)
+    for flag, value in pairs(saved and type(saved.values) == "table" and saved.values or {}) do
+        if self.Flags[flag] == nil then values[flag] = value end
+    end
+    return self:_write("configs", name, {version = 1, values = values})
+end
 
 function Window:LoadConfig(name)
     local data = self:_read("configs", name)
@@ -4835,6 +5016,7 @@ function Window:Destroy()
     pcall(task.cancel, self.ClockThread)
     local index = table.find(Library.Windows, self)
     if index then table.remove(Library.Windows, index) end
+    nameIcons()
     self:_closeMenu()
     local gui = self.Gui
     local from = self.Zoom.Scale

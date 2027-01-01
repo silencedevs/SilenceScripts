@@ -3,7 +3,7 @@ local LINKS = {
     Discord = "https://discord.gg/9eFf93Kg8D",
     GitHub = "https://github.com/silencedevs/SilenceScripts",
 }
-local VERSION = "5.2.0"
+local VERSION = "5.2.1"
 
 local COLORS = {
     Blue = Color3.fromHex("0088FF"),
@@ -133,12 +133,14 @@ local Remotes = {
     Gift = Events:WaitForChild("giftRemote"),
     ClanQuests = Events:FindFirstChild("clanQuestRemote"),
     Muscle = LocalPlayer:WaitForChild("muscleEvent"),
+    EquipAura = LocalPlayer:WaitForChild("equipPowerUpEvent"),
 }
 
 local Animations = Shared:WaitForChild("assets"):WaitForChild("animations")
 local Folders = {
     AttackMoves = Animations:WaitForChild("attackMoveAnims"),
     Punches = Animations:WaitForChild("gameAnims"):WaitForChild("Tools"):WaitForChild("Punch"):WaitForChild("attacks"),
+    ToolAnimations = Animations:WaitForChild("gameAnims"):WaitForChild("Tools"),
     Machines = workspace:WaitForChild("machinesFolder"),
     Areas = workspace:WaitForChild("areaCircles"),
     MapCrystals = workspace:WaitForChild("mapCrystalsFolder"),
@@ -164,6 +166,7 @@ local Modules = {
     Control = {},
     Tracker = {},
     Pets = {},
+    Auras = {},
     Reps = {},
     Training = {},
     Farming = {},
@@ -395,8 +398,43 @@ end
 
 Modules.Character.Spawned = Instance.new("BindableEvent")
 Root:Add(function()
+    if Modules.Character.ToolWatch then
+        Modules.Character.ToolWatch:Disconnect()
+    end
     Modules.Character.Spawned:Destroy()
 end)
+
+function Modules.Character:StopPose(model, tool)
+    task.wait(0.1)
+    local poses = Folders.ToolAnimations:FindFirstChild(tool.Name)
+    local humanoid = model:FindFirstChildOfClass("Humanoid")
+    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+    if not poses or not animator or model:FindFirstChild(tool.Name) then
+        return
+    end
+    local ids = {}
+    for _, pose in poses:GetDescendants() do
+        if pose:IsA("Animation") then
+            ids[pose.AnimationId] = true
+        end
+    end
+    for _, track in animator:GetPlayingAnimationTracks() do
+        if track.Animation and ids[track.Animation.AnimationId] then
+            track:Stop()
+        end
+    end
+end
+
+function Modules.Character:WatchTools(model)
+    if self.ToolWatch then
+        self.ToolWatch:Disconnect()
+    end
+    self.ToolWatch = model.ChildRemoved:Connect(function(tool)
+        if tool:IsA("Tool") then
+            self:StopPose(model, tool)
+        end
+    end)
+end
 
 function Modules.Character:Bind(model)
     local humanoid = model:WaitForChild("Humanoid", 15)
@@ -407,6 +445,7 @@ function Modules.Character:Bind(model)
     self.Model = model
     self.Humanoid = humanoid
     self.Root = root
+    self:WatchTools(model)
     self.Spawned:Fire()
 end
 
@@ -2123,6 +2162,7 @@ local Game = {
     RebirthAnimation = findModule("shared/config/SkipRebirthAnimationConfig"),
     Momentum = findModule("shared/config/PetMomentumConfig"),
     Synergies = findModule("shared/config/PetSynergyConfig"),
+    AuraSlots = findModule("shared/modules/AuraSlots"),
     SingleBoosts = {
         findModule("shared/config/PetXpBoostConfig"),
         findModule("shared/config/TrickOrTreatBagConfig"),
@@ -2181,6 +2221,17 @@ local function wornPets()
     return pets
 end
 
+local function wornAuras()
+    local auras = {}
+    for _, name in {"equippedPowerUp", "equippedPowerUp2"} do
+        local slot = LocalPlayer:FindFirstChild(name)
+        if slot and slot.Value then
+            table.insert(auras, slot.Value)
+        end
+    end
+    return auras
+end
+
 local function perkOf(item, name)
     local perks = item and item:FindFirstChild("perksFolder")
     local perk = perks and perks:FindFirstChild(name)
@@ -2203,9 +2254,8 @@ function OwnFunctions.calculatePetRebirthGainMultiplier()
     for _, pet in wornPets() do
         gain += tonumber((KNOWN_EFFECTS[pet.Name] or ""):match("(%d+)x rebirth gain")) or 0
     end
-    for _, name in {"equippedPowerUp", "equippedPowerUp2"} do
-        local slot = LocalPlayer:FindFirstChild(name)
-        gain += perkOf(slot and slot.Value, "rebirthGainMultiplier")
+    for _, aura in wornAuras() do
+        gain += perkOf(aura, "rebirthGainMultiplier")
     end
     return gain
 end
@@ -2674,7 +2724,7 @@ function Modules.Pets:AuraRebirths()
 end
 
 function Modules.Pets:ForRebirth(limit)
-    return self:ForPerk("Rebirth", limit and limit - self:AuraRebirths())
+    return self:ForPerk("Rebirth", limit)
 end
 
 function Modules.Pets:IsEquipped(pets)
@@ -2753,6 +2803,100 @@ function Modules.Pets:Equip(pets)
         end)
     end
     return self:IsEquipped(pets)
+end
+
+local AURAS = {
+    Perk = "rebirthGainMultiplier",
+    Pass = "+1 Aura Slot",
+    Unlock = "ExtraAuraSlot",
+    EquipAttempts = 3,
+}
+
+function Modules.Auras:Slots()
+    if Game.AuraSlots then
+        return Game.AuraSlots.Capacity(LocalPlayer)
+    end
+    local hasSlot = LocalPlayer.ownedGamepasses:FindFirstChild(AURAS.Pass) or LocalPlayer:GetAttribute(AURAS.Unlock)
+    return hasSlot and 2 or 1
+end
+
+function Modules.Auras:Rebirths(aura)
+    return perkOf(aura, AURAS.Perk)
+end
+
+function Modules.Auras:Rebirthing()
+    local auras = {}
+    for _, rarity in LocalPlayer.powerUpsFolder:GetChildren() do
+        for _, aura in rarity:GetChildren() do
+            if self:Rebirths(aura) > 0 then
+                table.insert(auras, aura)
+            end
+        end
+    end
+    table.sort(auras, function(first, second)
+        return self:Rebirths(first) > self:Rebirths(second)
+    end)
+    return auras
+end
+
+function Modules.Auras:ForRebirth(limit)
+    local chosen = {}
+    local names = {}
+    local total = 0
+    local slots = self:Slots()
+    for _, aura in self:Rebirthing() do
+        local sum = total + self:Rebirths(aura)
+        local fits = not limit or sum <= limit
+        if #chosen < slots and fits and not names[aura.Name] and aura:GetAttribute("TradeLocked") ~= true then
+            total = sum
+            names[aura.Name] = true
+            table.insert(chosen, aura)
+        end
+    end
+    for _, aura in wornAuras() do
+        if #chosen < slots and not names[aura.Name] and self:Rebirths(aura) == 0 then
+            names[aura.Name] = true
+            table.insert(chosen, aura)
+        end
+    end
+    return chosen
+end
+
+function Modules.Auras:Matches(auras)
+    local worn = wornAuras()
+    for _, aura in worn do
+        if not table.find(auras, aura) then
+            return false
+        end
+    end
+    return #worn == #auras
+end
+
+function Modules.Auras:Swap(auras)
+    local worn = wornAuras()
+    for _, aura in worn do
+        if not table.find(auras, aura) then
+            Remotes.EquipAura:FireServer("unequipPowerUp", aura)
+        end
+    end
+    for _, aura in auras do
+        if not table.find(worn, aura) then
+            Remotes.EquipAura:FireServer("equipPowerUp", aura)
+        end
+    end
+end
+
+function Modules.Auras:Equip(auras)
+    for _ = 1, AURAS.EquipAttempts do
+        if self:Matches(auras) then
+            return true
+        end
+        self:Swap(auras)
+        waitUntil(1, function()
+            return self:Matches(auras)
+        end)
+    end
+    return self:Matches(auras)
 end
 
 local REP_ENGINE = {
@@ -2851,8 +2995,10 @@ local PLACES = {
     ChristmasMap = "ChristmasGym",
     AnyExercise = "Any Exercise",
     MainWorld = "Beach",
+    TradePlaza = "Trade Plaza",
     MainIslandRadius = 1300,
 }
+Game.InPlaza = workspace:GetAttribute("PinnedMap") == PLACES.TradePlaza
 local TRAVEL = {
     Attempts = 6,
     Pause = 5,
@@ -2921,7 +3067,7 @@ function Modules.Machines:All()
     if not self.Entries or os.clock() - self.ListedAt > TRAVEL.ListSeconds then
         self.Entries = {}
         self.ListedAt = os.clock()
-        for _, machine in Folders.Machines:GetChildren() do
+        for _, machine in Game.InPlaza and {} or Folders.Machines:GetChildren() do
             table.insert(self.Entries, self:Describe(machine))
         end
     end
@@ -3007,7 +3153,7 @@ function Modules.Machines:CircleOf(area)
 end
 
 function Modules.Machines:TravelTo(map)
-    for _ = 1, TRAVEL.Attempts do
+    for _ = 1, Game.InPlaza and 0 or TRAVEL.Attempts do
         if self:IsInMap(map) then
             return true
         end
@@ -3382,6 +3528,9 @@ function Modules.Training:Tools()
         if first.Gain ~= second.Gain then
             return first.Gain > second.Gain
         end
+        if first.Needed ~= second.Needed then
+            return first.Needed < second.Needed
+        end
         return first.Title < second.Title
     end)
     return tools
@@ -3688,7 +3837,28 @@ function Modules.Farming:SwapPets(pets, exactly)
     return Modules.Pets:Equip(pets)
 end
 
+function Modules.Farming:SwapAuras(auras)
+    self.NormalAuras = self.NormalAuras or wornAuras()
+    return Modules.Auras:Equip(auras)
+end
+
+function Modules.Farming:RestoreAuras()
+    local normal = self.NormalAuras
+    if not normal then
+        return
+    end
+    self.NormalAuras = nil
+    local auras = {}
+    for _, aura in normal do
+        if aura.Parent then
+            table.insert(auras, aura)
+        end
+    end
+    Modules.Auras:Swap(auras)
+end
+
 function Modules.Farming:RestorePets()
+    self:RestoreAuras()
     if not self.NormalPets then
         return
     end
@@ -3711,6 +3881,7 @@ function Modules.Farming:PickStation()
 end
 
 function Modules.Farming:WearStrengthPets()
+    self:RestoreAuras()
     self.StrengthPets = nil
     if not self.UseBestPets then
         self.PetMisses = 0
@@ -3793,6 +3964,22 @@ function Modules.Farming:WatchMachine()
     end)
 end
 
+function Modules.Farming:FindPlazaStation()
+    if self.Station or not Modules.Character:IsAlive() then
+        return
+    end
+    local easiest
+    for _, tool in Modules.Training:Tools() do
+        if not easiest or tool.Needed < easiest.Needed then
+            easiest = tool
+        end
+    end
+    if easiest then
+        easiest.Place = Modules.Control:Here()
+        self.Station = easiest
+    end
+end
+
 function Modules.Farming:UpdateStation()
     local machine = Modules.Machines:Current()
     local preference = `{Modules.Training.Gym}/{Modules.Training.Exercise}`
@@ -3816,6 +4003,9 @@ function Modules.Farming:UpdateStation()
         tool.Place = Modules.Control:Here()
         self.Station = tool
         self.Filler = nil
+    end
+    if Game.InPlaza then
+        self:FindPlazaStation()
     end
 end
 
@@ -4056,10 +4246,12 @@ end
 function Modules.Farming:EquipRebirthPets()
     local remaining = self.Target and self.Target - PlayerData.Leaderstats.Rebirths.Value
     if self.UseBestPets then
-        self:SwapPets(Modules.Pets:ForRebirth(remaining))
+        self:SwapAuras(Modules.Auras:ForRebirth(remaining))
+        self:SwapPets(Modules.Pets:ForRebirth(remaining and remaining - Modules.Pets:AuraRebirths()))
     end
     if self:PassesTarget(Modules.Pets:RebirthGain()) then
-        self:SwapPets(Modules.Pets:ForRebirth(remaining), true)
+        self:SwapAuras(Modules.Auras:ForRebirth(remaining))
+        self:SwapPets(Modules.Pets:ForRebirth(remaining and remaining - Modules.Pets:AuraRebirths()), true)
     end
 end
 
@@ -4231,7 +4423,7 @@ local HUNT = {
 }
 local PEACEFUL_MAPS = {
     [PLACES.ChristmasMap] = true,
-    ["Trade Plaza"] = true,
+    [PLACES.TradePlaza] = true,
 }
 local TARGET_GROUPS = {
     "Everyone",
@@ -6748,7 +6940,7 @@ Modules.Quests.Tasks = {
             if not Modules.Quests.AllowsRebirths or Modules.Farming.BlocksRebirths or Modules.Farming.RebirthJob.Enabled then
                 return false
             end
-            return not Modules.Farming:PassesTarget(math.max(Modules.Pets:AuraRebirths(), 1))
+            return not Modules.Farming:PassesTarget(1)
         end,
         Run = function(isOpen)
             Modules.Farming:Grow(function()
@@ -9061,10 +9253,11 @@ local KEYWORDS = {
     ["Buy Ultimates"] = "auto buy, auto ultimate, shop, purchase",
     ["Fast Farming (Perk Pets)"] = "farm, auto farm, grind, afk, packs",
     ["Rebirths"] = "rebirth, prestige, reset",
-    ["Your Rebirth Packs"] = "pets, tribal overlord, rebirth pets",
+    ["Rebirth Pets"] = "pets, packs, tribal overlord, rebirth packs, slots",
+    ["Rebirth Auras"] = "auras, omega ascension, mothership reactor, slots",
     ["Stop at Rebirths"] = "target, goal, limit, maximum",
     ["Auto Rebirth"] = "automatic rebirth, normal rebirth, prestige, auto farm",
-    ["Fast Rebirth"] = "auto rebirth, quick rebirth, rebirth farm, rebirth packs, prestige, auto farm",
+    ["Fast Rebirth"] = "auto rebirth, quick rebirth, rebirth farm, rebirth packs, rebirth auras, prestige, auto farm",
     ["Strength"] = "power, muscle, damage",
     ["Pet Rep Speed"] = "swift samurai, boost",
     ["Rep Speed"] = "reps per second, rps, speed, fast rep, limit, lag",
@@ -9323,11 +9516,13 @@ local TAB_LIST = {
         Title = "Bosses",
         Icon = "skull",
         Color = COLORS.Purple,
+        NeedsWorld = true,
     },
     {
         Title = "Quests",
         Icon = "scroll-text",
         Color = COLORS.Orange,
+        NeedsWorld = true,
     },
     {
         Title = "Pets",
@@ -9348,11 +9543,13 @@ local TAB_LIST = {
         Title = "Events",
         Icon = "calendar-days",
         Color = COLORS.Purple,
+        NeedsWorld = true,
     },
     {
         Title = "Teleport",
         Icon = "map-pin",
         Color = COLORS.Red,
+        NeedsWorld = true,
     },
     {
         Title = "Spectate",
@@ -9372,6 +9569,7 @@ for _, tab in TAB_LIST do
         Flag = tab.Flag,
         Icon = tab.Icon,
         Color = tab.Color,
+        Visible = not (tab.NeedsWorld and Game.InPlaza),
     })
 end
 
@@ -9715,7 +9913,7 @@ do
         Title = "Smart Anti Lag",
         Icon = "cpu",
         Color = COLORS.Orange,
-        Flag = false,
+        Save = true,
         Callback = function(enabled)
             Modules.AntiLag:SetEnabled(enabled)
         end,
@@ -9794,6 +9992,7 @@ do
 
     local MachineSection = Tabs.Farming:Section({
         Title = "Machines",
+        Visible = not Game.InPlaza,
     })
     MachineSection:Dropdown({
         Title = "Gym",
@@ -9870,6 +10069,7 @@ do
 
     local RockSection = Tabs.Farming:Section({
         Title = "Durability",
+        Visible = not Game.InPlaza,
     })
     RockSection:Dropdown({
         Title = "Rock",
@@ -9892,6 +10092,7 @@ do
 
     local AgilitySection = Tabs.Farming:Section({
         Title = "Agility",
+        Visible = not Game.InPlaza,
     })
     AgilitySection:Switch({
         Title = "Auto Treadmill",
@@ -9904,6 +10105,7 @@ do
 
     local MasterySection = Tabs.Farming:Section({
         Title = "Gym Mastery",
+        Visible = not Game.InPlaza,
         Description = "All Masteries maxed: +50% Strength",
     })
     local MasteryLabel = MasterySection:Label({
@@ -9996,10 +10198,15 @@ do
         Title = "Rebirths",
         Description = "You need Perk Pets, fast Rebirth switches between Rebirth and Rep Packs",
     })
-    local PackLabel = RebirthSection:Label({
-        Title = "Your Rebirth Packs",
-        Icon = "package",
+    local PetsLabel = RebirthSection:Label({
+        Title = "Rebirth Pets",
+        Icon = "paw-print",
         Color = COLORS.Orange,
+    })
+    local AurasLabel = RebirthSection:Label({
+        Title = "Rebirth Auras",
+        Icon = "sparkles",
+        Color = COLORS.Purple,
     })
     RebirthSection:Textbox({
         Title = "Stop at Rebirths",
@@ -10075,9 +10282,9 @@ do
         end,
     })
 
-    refreshPage(Tabs["Fast Farming (Perk Pets)"], "Rebirth Packs", 2, function()
-        local count = Modules.Pets:CountRebirth()
-        show(PackLabel, count == 1 and "1 Pet" or `{count} Pets`)
+    refreshPage(Tabs["Fast Farming (Perk Pets)"], "Rebirth Items", 2, function()
+        show(PetsLabel, `{Modules.Pets:CountRebirth()}/{Modules.Pets:CountSlots()}`)
+        show(AurasLabel, `{#Modules.Auras:Rebirthing()}/{Modules.Auras:Slots()}`)
     end)
     refreshPage(Tabs["Fast Farming (Perk Pets)"], "Fast Farming Page", 1, function()
         show(RepSpeedLabel, `{math.round(Game:RepSpeed() * 100)}%`)
@@ -10115,6 +10322,7 @@ do
 
     local PetSection = Tabs.Killing:Section({
         Title = "Combat Pets",
+        Visible = not Game.InPlaza,
     })
     PetSection:Button({
         Title = "Equip Best Damage Pets",
@@ -10133,6 +10341,7 @@ do
 
     local KillSection = Tabs.Killing:Section({
         Title = "Auto Kill",
+        Visible = not Game.InPlaza,
     })
     local TargetLabel = KillSection:Label({
         Title = "Fighting",
@@ -10198,6 +10407,7 @@ do
 
     local ListSection = Tabs.Killing:Section({
         Title = "Player Lists",
+        Visible = not Game.InPlaza,
     })
     local WhitelistDropdown = ListSection:Dropdown({
         Title = "Whitelist",
@@ -10231,6 +10441,7 @@ do
 
     local AuraSection = Tabs.Killing:Section({
         Title = "Kill Aura",
+        Visible = not Game.InPlaza,
     })
     AuraSection:Slider({
         Title = "Radius",
@@ -10266,6 +10477,7 @@ do
 
     local FollowSection = Tabs.Killing:Section({
         Title = "Follow",
+        Visible = not Game.InPlaza,
     })
     local FollowDropdown = FollowSection:Dropdown({
         Title = "Player",
@@ -10288,6 +10500,7 @@ do
 
     local ArenaSection = Tabs.Killing:Section({
         Title = "Brawl",
+        Visible = not Game.InPlaza,
     })
     ArenaSection:Switch({
         Title = "Auto Brawl",
@@ -10785,6 +10998,7 @@ do
 
     local EnchantSection = Tabs.Pets:Section({
         Title = "Enchant",
+        Visible = not Game.InPlaza,
     })
     local SpinLabel = EnchantSection:Label({
         Title = "Spins",
@@ -11034,6 +11248,7 @@ do
     })
     local ChestsLabel = FreeSection:Label({
         Title = "Gym Chests",
+        Visible = not Game.InPlaza,
         Icon = "package-open",
         Color = COLORS.Yellow,
     })
@@ -11047,6 +11262,7 @@ do
     })
     FreeSection:Switch({
         Title = "Auto Chests",
+        Visible = not Game.InPlaza,
         Icon = "package-open",
         Color = COLORS.Yellow,
         Callback = function(enabled)
@@ -11318,6 +11534,7 @@ do
 
     local FightSection = Tabs.Spectate:Section({
         Title = "Fight",
+        Visible = not Game.InPlaza,
     })
     local fight = {
         Health = FightSection:Label({

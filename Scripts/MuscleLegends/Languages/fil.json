@@ -49,7 +49,8 @@
     "Buy Upgrades": "Bumili ng Upgrades",
     "Buy Ultimates": "Bumili ng Ultimates",
     "You need Perk Pets, fast Rebirth switches between Rebirth and Rep Packs": "Kailangan mo ng Perk Pets, mabilis na palit sa pagitan ng Rebirth at Rep Packs",
-    "Your Rebirth Packs": "Mga Rebirth Pack Mo",
+    "Rebirth Pets": "Rebirth Pets",
+    "Rebirth Auras": "Rebirth Auras",
     "Stop at Rebirths": "Huminto sa Rebirths",
     "Never": "Huwag kailanman",
     "You also need Perk Pets, minimum 100% Rep Speed in total": "Kailangan mo rin ng Perk Pets, pinakamababang 100% Rep Speed sa kabuuan",
@@ -416,5 +417,15 @@
     "This only works on a FEW Executors! Madium works, Delta doesnt for example": "Gumagana lang ito sa IILANG executor! Gumagana sa Madium, pero hindi sa Delta, halimbawa",
     "Click to copy it, then report it on Discord.": "Pindutin para kopyahin, tapos i-report sa Discord.",
     "Copied. Please report it on Discord.": "Nakopya na. Paki-report ito sa Discord.",
-    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "Hindi magamit ng executor mo ang ilang feature: mga boss, enchant, gym mastery, upgrade at event shop."
+    "Your executor cannot use some features: bosses, enchants, gym mastery, upgrades and event shops.": "Hindi magamit ng executor mo ang ilang feature: mga boss, enchant, gym mastery, upgrade at event shop.",
+    "stop rebirth, no rebirth, disable rebirth, prevent, accident": "itigil ang rebirth, walang rebirth, i-off ang rebirth, pigilan, aksidente",
+    "automation, training, train, workout, lift, gym, auto farm": "automation, training, train, ensayo, workout, buhat, gym, auto farm",
+    "automatic rebirth, normal rebirth, prestige, auto farm": "automatic rebirth, normal na rebirth, prestige, auto farm",
+    "auto rebirth, quick rebirth, rebirth farm, rebirth packs, rebirth auras, prestige, auto farm": "auto rebirth, mabilis na rebirth, rebirth farm, rebirth packs, rebirth auras, prestige, auto farm",
+    "reps per second, rps, speed, fast rep, limit, lag": "reps kada segundo, rps, bilis, fast rep, limit, lag",
+    "strongest pets, strength pets, rep speed, swift samurai, packs": "pinakamalakas na pets, strength pets, bilis ng rep, swift samurai, packs",
+    "walk, fly, hover, float, air, mode, style, dodge": "lakad, lipad, lutang, hover, hangin, mode, style, iwas",
+    "cookie crusher, yeti, krampus, winter, event": "cookie crusher, yeti, krampus, taglamig, event",
+    "protein egg, tropical shake, boosts": "protein egg, tropical shake, boosts",
+    "tp, teleport, enchantment": "tp, teleport, enchantment"
 }

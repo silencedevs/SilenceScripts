@@ -89,8 +89,8 @@ local function download(url)
     error("[Silence]: Download failed: " .. string.sub(tostring(problem), 1, 200), 0)
 end
 
-local function import(path)
-    return download(ROOT .. path)()
+local function import(path, ...)
+    return download(ROOT .. path)(...)
 end
 
 local function isValid(key)
@@ -111,8 +111,17 @@ local function lastScript()
     return ok and type(url) == "string" and string.sub(url, 1, #SCRIPTS) == SCRIPTS and url or nil
 end
 
+local library, texts
+local function loadInterface()
+    if not library then
+        library = import("libraries/silenceui/loader.luau")
+        local loaded, result = pcall(import, "Loader/Texts.luau")
+        texts = loaded and result or {}
+    end
+end
+
 local function start()
-    import("Loader/Supported.luau")
+    local games = import("Loader/Supported.luau") or import("Loader/Supported.luau") or {}
 
     environment.Get = setmetatable({}, {
         __index = function(_, name)
@@ -122,7 +131,9 @@ local function start()
 
     local url = environment.supported[game.PlaceId]
     if not url then
-        return warn("[Silence]: Game not supported.")
+        prepare(ROOT .. "Loader/Games.luau")
+        loadInterface()
+        return import("Loader/Games.luau", library, games, texts)
     end
     if url ~= lastScript() then
         save(SCRIPT_FILE, url)
@@ -146,11 +157,8 @@ if environment.SilencePrompt then
     pcall(environment.SilencePrompt.Destroy)
 end
 
-local Library = import("libraries/silenceui/loader.luau")
-local loaded, texts = pcall(import, "Loader/Texts.luau")
-texts = loaded and texts or {}
-
-environment.SilencePrompt = Library:CreateKeyPrompt({
+loadInterface()
+environment.SilencePrompt = library:CreateKeyPrompt({
     Title = "Silence",
     Description = "Enter the key to use Silence.",
     Accent = Color3.fromHex("E5242A"),
