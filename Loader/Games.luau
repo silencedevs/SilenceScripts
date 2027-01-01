@@ -25,6 +25,13 @@ local MARGIN = 14
 local GAP = 14
 local CAPTION = 66
 local TABS = 250
+local LOGO = 40
+local CONTROLS = {
+    Left = 14,
+    Area = 200,
+    Growth = 92 / 41,
+    Gap = 12,
+}
 local FADE = 16
 local BUTTON = Vector2.new(176, 50)
 local JOIN_SECONDS = 20
@@ -113,14 +120,23 @@ local function open(Library, games, texts)
 
     window.SetSidebar = function() end
     window._refreshSearch = function() end
-    window.PageTitleWidth = TABS
     window.SidebarOpen = false
     window.Sidebar.Visible = false
     window.SidebarButton.Holder.Visible = false
-    local setHeader = window._header
+    local controls = window.Root.ControlArea.Controls
+    local widest = CONTROLS.Left + controls.Size.X.Scale * CONTROLS.Area * CONTROLS.Growth + CONTROLS.Gap
+    if window.LogoImage then
+        window.LogoImage.ImageTransparency = 0
+        window.LogoImage.BackgroundTransparency = 0
+    end
     function window:_header()
-        setHeader(self)
-        self.TitleBlock.Position -= UDim2.fromOffset(36, 0)
+        local room = self.SizeX.value / 2 - TABS / 2 - widest - CONTROLS.Gap
+        local edge = (controls.Position.X.Scale + controls.Size.X.Scale) * CONTROLS.Area
+        self.TitleBlock.Position = UDim2.new((edge + CONTROLS.Gap) / self.SizeX.value, 0, 0, 12)
+        self.TitleBlock.Size = UDim2.fromOffset(math.max(room, LOGO), 40)
+        for _, label in ipairs(self.TitleLabels) do
+            label.TextTransparency = room < LOGO * 2 and 1 or 0
+        end
     end
     window.SidebarSpring:Snap(0)
     window:_layout()
