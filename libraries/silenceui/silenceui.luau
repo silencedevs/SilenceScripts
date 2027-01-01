@@ -1405,6 +1405,9 @@ end
 
 ---------------------------------------------------------------- creating the window
 
+-- A minimized game has almost no screen, so a window created then is placed once the game is opened again.
+local function isTiny(size) return size.X < 50 or size.Y < 50 end
+
 function Window:_scale() return self.Zoom.Scale end
 
 -- Follows a pressed finger or mouse until it is let go, also outside of what was pressed.
@@ -1555,6 +1558,7 @@ function Library:CreateWindow(options)
     local size = window:_fit()
     window.Position = window:_inside(workspace.CurrentCamera.ViewportSize / 2, size)
     window.Size = size
+    window.Unsized = isTiny(workspace.CurrentCamera.ViewportSize)
 
     local gui = newGui()
     window.Gui = gui
@@ -1595,6 +1599,7 @@ function Library:CreateWindow(options)
     window.Open:To(1)
 
     window:_connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), function() window:_refit() end)
+    window:_connect(gui:GetPropertyChangedSignal("AbsoluteSize"), function() window:_refit() end)
     task.spawn(function() pcall(function() ContentProvider:PreloadAsync(gui:GetDescendants()) end) end)
 
     window:_connect(UserInputService.InputChanged, function(input)
@@ -1664,8 +1669,14 @@ end
 function Window:_refit()
     if self.Destroyed then return end
     local viewport = workspace.CurrentCamera.ViewportSize
-    if viewport.X < 50 or viewport.Y < 50 then return end
+    if isTiny(viewport) or isTiny(self.Gui.AbsoluteSize) then return end
     local size = self:_fit()
+    if self.Unsized then
+        self.Unsized = false
+        self.Position = viewport / 2
+        self.IconSpot = Vector2.new(viewport.X / 2, barHeight() + 34)
+        if size.X >= 640 then self:SetSidebar(true) end
+    end
     if not self.Morphing and not self.Minimized then self.Zoom.Scale = self.BaseScale end
     self:_setRestore(nil)
     updatePixelRatio()
