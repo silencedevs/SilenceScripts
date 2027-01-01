@@ -133,9 +133,6 @@ automation:Switch({
     Icon = "zap",
     Color = Color3.fromHex("FFB800"),
     Default = true,
-    Callback = function(enabled)
-        print("Auto Farm:", enabled)
-    end,
 })
 
 automation:Switch({
@@ -157,9 +154,6 @@ automation:Dropdown({
         "Frozen Rock",
         "Mystic Rock",
     },
-    Callback = function(rock)
-        print("Rock:", rock)
-    end,
 })
 
 automation:Button({
@@ -197,9 +191,6 @@ tuning:Slider({
     Default = 80,
     Left = "turtle",
     Right = "rabbit",
-    Callback = function(speed)
-        print("Walk Speed:", speed)
-    end,
 })
 
 tuning:Slider({
@@ -226,9 +217,6 @@ tuning:Slider({
 tuning:Textbox({
     Title = "Player Name",
     Placeholder = "Username",
-    Callback = function(name)
-        print("Player Name:", name)
-    end,
 })
 
 ---------------------------------------------------------------- pets

@@ -71,8 +71,7 @@ end
 local function fire(callback, ...)
     if type(callback) ~= "function" then return end
     task.spawn(function(...)
-        local ok, message = pcall(callback, ...)
-        if not ok then warn("[SilenceUI] callback error: " .. tostring(message)) end
+        pcall(callback, ...)
     end, ...)
 end
 
@@ -206,10 +205,8 @@ local function stepSprings(dt)
             spring.value, spring.velocity = spring.target, 0
             springs[spring] = nil
         end
-        local ok, message = pcall(spring.update, spring.value, spring.velocity)
-        if not ok then
+        if not pcall(spring.update, spring.value, spring.velocity) then
             springs[spring] = nil
-            warn("[SilenceUI] animation error: " .. tostring(message))
         elseif springs[spring] == nil and spring.done then
             local done = spring.done
             spring.done = nil
@@ -218,8 +215,7 @@ local function stepSprings(dt)
     end
     for thumb in pairs(pendingLenses) do
         pendingLenses[thumb] = nil
-        local ok, message = pcall(thumb.refract)
-        if not ok then warn("[SilenceUI] lens error: " .. tostring(message)) end
+        pcall(thumb.refract)
     end
     if next(springs) == nil and stepper then
         stepper:Disconnect()
@@ -444,9 +440,7 @@ local function fetchDictionary(source, apply)
     local data = cached and decode(cached)
     if not data then
         cached = nil
-        local done = download()
-        if not done then warn("[SilenceUI] could not load translations from " .. source) end
-        return done
+        return download()
     end
     apply(data)
     task.spawn(download)
@@ -648,11 +642,7 @@ local function readPack(source)
             return text
         end)
     end
-    if not ok or type(icons) ~= "table" then
-        warn("[SilenceUI] could not load the icon pack: " .. tostring(icons))
-        return nil
-    end
-    return icons
+    return ok and type(icons) == "table" and icons or nil
 end
 
 -- Adds the full Lucide set to Library.Icons. Without it, single icons are looked up when they are needed.
@@ -694,7 +684,6 @@ function Library:GetIcon(name)
         kebab = string.gsub(kebab, "(%d)(%u)", "%1-%2")
         image = self:_findIcon(string.lower(kebab))
     end
-    if not image then warn("[SilenceUI] unknown icon: " .. name) end
     return image
 end
 
@@ -709,9 +698,7 @@ function Library:GetImage(source)
         if string.find(source, "://", 1, true) then return source end
         return getcustomasset(source)
     end)
-    if ok then return image end
-    warn("[SilenceUI] could not load image: " .. tostring(image))
-    return nil
+    return ok and image or nil
 end
 
 local LOGOS = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/assets/silence-logo-"
@@ -3239,8 +3226,7 @@ function Section:_buildRow(row)
     -- One broken row must not keep the rest of the page from appearing.
     local build = row.Build
     row.Build = nil
-    local ok, message = pcall(build, row)
-    if not ok then warn("[SilenceUI] could not build a row: " .. tostring(message)) end
+    pcall(build, row)
 end
 
 -- Extra values fill "{}" in the text.
@@ -3892,7 +3878,7 @@ end
 
 function Library:Notify(options)
     local window = self.Windows[#self.Windows]
-    if not window then return warn("[SilenceUI] Notify needs a window") end
+    if not window then return nil end
     return window:Notify(options)
 end
 
@@ -4220,7 +4206,6 @@ function Library:CreateKeyPrompt(options)
         local ok, valid = pcall(options.Validate, key)
         if prompt.Destroyed then return end
         if ok and valid then return succeed(key) end
-        if not ok then warn("[SilenceUI] key check failed: " .. tostring(valid)) end
         busy = false
         box.Text = ""
         say("Invalid key. Try again.", true)

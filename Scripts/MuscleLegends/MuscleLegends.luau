@@ -206,24 +206,8 @@ local function waitUntil(seconds, condition)
     return true
 end
 
-local WARN_SECONDS = 600
-Modules.Errors.WarnedAt = {}
-
 function Modules.Errors:Report(name, message)
-    local text = `{name}: {message}`
-    self.Last = text
-    if os.clock() - (self.WarnedAt[text] or -math.huge) > WARN_SECONDS then
-        self.WarnedAt[text] = os.clock()
-        warn(`[Silence] {text}`)
-    end
-end
-
-function Modules.Errors:Forget()
-    for text, warnedAt in self.WarnedAt do
-        if os.clock() - warnedAt > WARN_SECONDS then
-            self.WarnedAt[text] = nil
-        end
-    end
+    self.Last = `{name}: {message}`
 end
 
 function Modules.Errors:Describe()
@@ -9436,11 +9420,6 @@ Root:Loop("Pages", PAGE_CHECK_SECONDS, function()
             Modules.Errors:Guard(update.Name, update.Callback)
         end
     end
-end)
-
-local CLEAN_SECONDS = 60
-Root:Loop("Cleaner", CLEAN_SECONDS, function()
-    Modules.Errors:Forget()
 end)
 
 local function selected(titles)
