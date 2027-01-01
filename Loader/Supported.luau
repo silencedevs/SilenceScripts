@@ -37,6 +37,24 @@ local GAMES = {
         Script = "ChopATree/ChopATree.luau",
     },
     {
+        Name = "Steal an Anime Pack",
+        Universe = 10701622575,
+        Places = {133151378618377},
+        Script = "StealAnAnimePack/StealAnAnimePack.luau",
+    },
+    {
+        Name = "Throw An Egg Into Space",
+        Universe = 10775691788,
+        Places = {128516664027669},
+        Script = "ThrowAnEgg/ThrowAnEgg.luau",
+    },
+    {
+        Name = "Spear and Hatch",
+        Universe = 10775920583,
+        Places = {110001648522881},
+        Script = "SpearAndHatch/SpearAndHatch.luau",
+    },
+    {
         Name = "Tap Simulator Reborn",
         Universe = 10629695169,
         Places = {72858262610964},

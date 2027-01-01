@@ -40,6 +40,7 @@ end
 
 local function hex(value) return Color3.fromHex(value) end
 local function lerp(a, b, t) return a + (b - a) * t end
+local function even(value) return math.floor(value / 2 + 0.5) * 2 end
 local function font(weight) return Font.new("rbxassetid://12187365364", weight or Enum.FontWeight.Regular) end
 local REGULAR, MEDIUM, SEMIBOLD, BOLD = Enum.FontWeight.Regular, Enum.FontWeight.Medium, Enum.FontWeight.SemiBold, Enum.FontWeight.Bold
 
@@ -296,6 +297,10 @@ function Library:AddAccent(name, color) self.Accents[name] = color end
 local Window = {}
 Window.__index = Window
 
+local SIDEBAR, INSET, ROW, HEADER = 280, 8, 52, 60
+local STAGE_SIZE = UDim2.new(0, SIDEBAR + INSET + 30, 1, 0)
+local CONTROL_AREA = 200
+
 ---------------------------------------------------------------- languages
 
 -- Scripts are written in one language and bring a dictionary for the others. The original text is the key:
@@ -371,29 +376,241 @@ local DEVICE_LANGUAGES = {sw = true}
 -- Languages that are read from right to left. Roblox orders the letters itself; the layout is up to us.
 local RIGHT_TO_LEFT = {ar = true, he = true, fa = true, ur = true}
 
--- Turns everything inside `root` around: what sat on the left moves to the right and the other way round.
--- Meant for layouts that are finished, since later changes of a position are not mirrored.
-local function mirror(root)
-    local alignment, side = Enum.TextXAlignment, Enum.HorizontalAlignment
-    for _, object in ipairs(root:GetDescendants()) do
-        if object:IsA("GuiObject") then
-            local anchor, position = object.AnchorPoint, object.Position
-            object.AnchorPoint = Vector2.new(1 - anchor.X, anchor.Y)
-            object.Position = UDim2.new(1 - position.X.Scale, -position.X.Offset, position.Y.Scale, position.Y.Offset)
-            if object:IsA("TextLabel") or object:IsA("TextBox") or object:IsA("TextButton") then
-                local current = object.TextXAlignment
-                object.TextXAlignment = current == alignment.Left and alignment.Right or current == alignment.Right and alignment.Left or current
-            end
-        elseif object:IsA("UIListLayout") and object.FillDirection == Enum.FillDirection.Horizontal then
-            local current = object.HorizontalAlignment
-            object.HorizontalAlignment = current == side.Left and side.Right or current == side.Right and side.Left or current
-            for _, item in ipairs(object.Parent:GetChildren()) do
-                if item:IsA("GuiObject") then item.LayoutOrder = -item.LayoutOrder end
-            end
-        elseif object:IsA("UIPadding") then
-            object.PaddingLeft, object.PaddingRight = object.PaddingRight, object.PaddingLeft
+-- In those languages the whole window is turned around like on an iPad: the sidebar is on the right and
+-- switches are on when they point to the left. All positions are still written for left to right:
+--   window:Mirror(object)            once it is built, turns it and everything inside around when needed
+--   window:Put(object, position)     for what moves later on
+--   window:Flip(object, position)    the same position as the goal of a tween
+-- window.RightToLeft tells the direction, and window.OnDirectionChanged runs when a new language changed it.
+-- Each object remembers that it is turned, so nothing is turned twice and everything can go back.
+
+-- These are placed by what is on the screen, or look the same in every language.
+local FIXED = {Thumb = true, Backdrop = true, World = true, Play = true, Ghost = true}
+
+local OPPOSITE = {
+    [Enum.TextXAlignment.Left] = Enum.TextXAlignment.Right, [Enum.TextXAlignment.Right] = Enum.TextXAlignment.Left,
+    [Enum.HorizontalAlignment.Left] = Enum.HorizontalAlignment.Right, [Enum.HorizontalAlignment.Right] = Enum.HorizontalAlignment.Left,
+    [Enum.StartCorner.TopLeft] = Enum.StartCorner.TopRight, [Enum.StartCorner.TopRight] = Enum.StartCorner.TopLeft,
+    [Enum.StartCorner.BottomLeft] = Enum.StartCorner.BottomRight, [Enum.StartCorner.BottomRight] = Enum.StartCorner.BottomLeft,
+}
+
+local function flipped(position)
+    return UDim2.new(1 - position.X.Scale, -position.X.Offset, position.Y.Scale, position.Y.Offset)
+end
+
+local function turn(object)
+    if object:IsA("GuiObject") then
+        local anchor = object.AnchorPoint
+        object.AnchorPoint, object.Position = Vector2.new(1 - anchor.X, anchor.Y), flipped(object.Position)
+        if object:IsA("TextLabel") or object:IsA("TextBox") or object:IsA("TextButton") then
+            object.TextXAlignment = OPPOSITE[object.TextXAlignment] or object.TextXAlignment
+        end
+        if object.LayoutOrder ~= 0 then
+            local list = object.Parent and object.Parent:FindFirstChildOfClass("UIListLayout")
+            if list and list.FillDirection == Enum.FillDirection.Horizontal then object.LayoutOrder = -object.LayoutOrder end
+        end
+    elseif object:IsA("UIPadding") then
+        object.PaddingLeft, object.PaddingRight = object.PaddingRight, object.PaddingLeft
+    elseif object:IsA("UIGridStyleLayout") then
+        object.HorizontalAlignment = OPPOSITE[object.HorizontalAlignment] or object.HorizontalAlignment
+        if object:IsA("UIGridLayout") then object.StartCorner = OPPOSITE[object.StartCorner] end
+    elseif object:IsA("UICorner") then
+        object.TopLeftRadius, object.TopRightRadius = object.TopRightRadius, object.TopLeftRadius
+        object.BottomLeftRadius, object.BottomRightRadius = object.BottomRightRadius, object.BottomLeftRadius
+    else
+        return
+    end
+    object:SetAttribute("Turned", not object:GetAttribute("Turned") or nil)
+end
+
+local function align(object, rightToLeft)
+    if FIXED[object.Name] then return end
+    if (object:GetAttribute("Turned") == true) ~= rightToLeft then turn(object) end
+    for _, child in ipairs(object:GetChildren()) do align(child, rightToLeft) end
+end
+
+function Window:Mirror(object)
+    if self.RightToLeft then align(object, true) end
+end
+
+function Window:Flip(object, position)
+    if not self.RightToLeft then return position end
+    if not object:GetAttribute("Turned") then turn(object) end
+    return flipped(position)
+end
+
+function Window:Put(object, position)
+    position = self:Flip(object, position)
+    if self.Places[object] then
+        self.Places[object] = position
+        if self.Crossing then return end -- _cross moves it there
+    end
+    object.Position = position
+end
+
+-- The way a finger has to move to get further: 1 is to the right, -1 to the left.
+function Window:_forward() return self.RightToLeft and -1 or 1 end
+
+-- What holds the window or a banner is placed on the screen and stays, only its content is turned.
+function Window:_alignInside(holder)
+    for _, object in ipairs(holder:GetChildren()) do align(object, self.RightToLeft) end
+end
+
+function Window:_setDirection(rightToLeft)
+    if self.RightToLeft == rightToLeft then return end
+    -- A window that is still being built is turned at the end.
+    if not self.PageTitle then
+        self.RightToLeft = rightToLeft
+        return
+    end
+    local animated = self.Open.value > 0.5 and not (self.Reduced or self.Minimized or self.Morphing)
+    if animated then self:_addGhost() else self:_endCrossing() end
+    -- The value a closing menu shrinks back into would be on the other side.
+    self:_closeMenu()
+    self:_removeFadingMenu()
+    self.RightToLeft = rightToLeft
+    for object, place in pairs(self.Places) do object.Position = place end
+    self:_alignInside(self.Holder)
+    -- Minimised, the content lies in the icon.
+    if self.Root.Parent ~= self.Holder then align(self.Root, rightToLeft) end
+    for object in pairs(self.Places) do self.Places[object] = object.Position end
+    self:_alignThumbs()
+    if animated then self:_startCrossing() end
+    self:_layout()
+    for _, banner in ipairs(self.Banners) do self:_alignInside(banner.holder) end
+    self:_stackBanners()
+    self:_captureSoon()
+    fire(self.OnDirectionChanged)
+    self:_cross()
+end
+
+-- An open window turns around visibly: everything already has its new place, and what is in window.Places
+-- glides there from the opposite one. Crossing is how much of that way is left. The content of these pieces
+-- turns at once, so a picture of the old window, the ghost, lies above it, moves along and fades out.
+
+-- What is hidden or scrolled out of sight is left out of the picture, as copying it would take too long.
+-- Only what lies above keeps its frame and what gives it its height, because the rest of a list is placed below it.
+local function leaveOut(object, picture)
+    local from, to = picture.from, picture.to
+    local function leave(child)
+        if child.Archivable then
+            child.Archivable = false
+            table.insert(picture.left, child)
         end
     end
+    local function isStretched(child)
+        return child:IsA("GuiObject") and child.AutomaticSize ~= Enum.AutomaticSize.None and child.AbsoluteSize.Y > child.Size.Y.Offset * picture.scale + 0.5
+    end
+    for _, child in ipairs(object:GetChildren()) do
+        if not child:IsA("GuiObject") then continue end
+        local start = child.AbsolutePosition
+        local stop = start + child.AbsoluteSize
+        if not child.Visible or start.Y > to.Y then
+            leave(child)
+            continue
+        end
+        if child:IsA("ScrollingFrame") then table.insert(picture.scrolled, child) end
+        local isOutside, stretched = start.X > to.X or stop.X < from.X or stop.Y < from.Y, isStretched(child)
+        if isOutside and not (stretched and child:FindFirstChildOfClass("UIListLayout")) then
+            for _, part in ipairs(child:GetChildren()) do
+                if not (stretched and (part:IsA("UIPadding") or isStretched(part))) then leave(part) end
+            end
+        else
+            leaveOut(child, picture)
+        end
+    end
+end
+
+function Window:_addGhost()
+    slowFrames.skip = true
+    local root = self.Root
+    local picture = {from = root.AbsolutePosition, to = root.AbsolutePosition + root.AbsoluteSize, scale = self:_scale(), left = {}, scrolled = {}}
+    leaveOut(root, picture)
+    local copy = root:Clone()
+    local ghost = {riders = {}}
+    local function pair(from, to, deeper)
+        local copies, index = to:GetChildren(), 0
+        for _, object in ipairs(from:GetChildren()) do
+            if not object.Archivable then continue end
+            index += 1
+            if self.Places[object] then table.insert(ghost.riders, {copy = copies[index], start = copies[index].Position, object = object}) end
+            if deeper then pair(object, copies[index]) end
+        end
+    end
+    pair(root, copy, true)
+    for _, object in ipairs(picture.left) do object.Archivable = true end
+    copy.Active = false
+    -- An older ghost that is still fading stays above the new one.
+    for _, other in ipairs(self.Ghosts) do other.group.ZIndex += 1 end
+    ghost.group = create("CanvasGroup", {Name = "Ghost", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2, Interactable = false}, self.Holder)
+    copy.Parent = ghost.group
+    -- A copy forgets how far it was scrolled.
+    local index = 0
+    for _, object in ipairs(copy:GetDescendants()) do
+        if object:IsA("ScrollingFrame") then
+            index += 1
+            if picture.scrolled[index] then object.CanvasPosition = picture.scrolled[index].CanvasPosition end
+        end
+    end
+    self.ResizeArc:Clone().Parent = ghost.group
+    ghost.fade = newSpring(0, 0.3, 1, function(value) ghost.group.GroupTransparency = math.clamp(value, 0, 1) end)
+    table.insert(self.Ghosts, ghost)
+    ghost.fade:To(1, nil, nil, function()
+        ghost.group:Destroy()
+        table.remove(self.Ghosts, table.find(self.Ghosts, ghost))
+    end)
+end
+
+function Window:_startCrossing()
+    local crossing = self.Crossing
+    if crossing then
+        -- Turned back on the way: the same spot, seen from the other side.
+        crossing.value, crossing.velocity = 1 - crossing.value, -crossing.velocity
+    else
+        crossing = newSpring(1, 0.55, 1, function() self:_cross() end, 0.0005)
+        self.Crossing = crossing
+        self.SidebarStage.Size = UDim2.fromScale(1, 1)
+    end
+    crossing:To(0, nil, nil, function() self:_endCrossing() end)
+end
+
+function Window:_cross()
+    if not self.Crossing then return end
+    local value, width, lefts = self.Crossing.value, even(self.SizeX.value), {}
+    for object, place in pairs(self.Places) do
+        local room = object.Parent == self.Detail and self.DetailWidth or object.Parent == self.ControlArea and CONTROL_AREA or width
+        local size = object.Size.X.Scale * room + object.Size.X.Offset
+        local left = place.X.Scale * room + place.X.Offset - object.AnchorPoint.X * size
+        -- A closed sidebar stays outside instead of flying across the window.
+        local share = object == self.Sidebar and math.clamp(self.SidebarSpring.value, 0, 1) or 1
+        local shift = math.floor(value * share * (room - 2 * left - size) + 0.5)
+        object.Position = place + UDim2.fromOffset(shift, 0)
+        lefts[object] = left + shift
+    end
+    for _, ghost in ipairs(self.Ghosts) do
+        for _, rider in ipairs(ghost.riders) do
+            rider.left = rider.left or lefts[rider.object]
+            rider.copy.Position = rider.start + UDim2.fromOffset(lefts[rider.object] - rider.left, 0)
+        end
+    end
+    self.ResizeArc.ImageTransparency = math.clamp(value, 0, 1)
+    -- A pressed button is drawn somewhere else and has to come along.
+    self.SidebarButton.follow()
+    for _, button in ipairs(self.HeaderButtons) do button.follow() end
+end
+
+function Window:_endCrossing()
+    if not self.Crossing then return end
+    self.Crossing:Hold(0)
+    self:_cross()
+    self.Crossing = nil
+    for _, ghost in ipairs(self.Ghosts) do
+        ghost.fade:Stop()
+        ghost.group:Destroy()
+    end
+    table.clear(self.Ghosts)
+    self.SidebarStage.Size = STAGE_SIZE
+    self:_captureSoon()
 end
 
 local function mergeTranslations(dictionaries)
@@ -587,6 +804,7 @@ function Window:SetLanguage(language)
     local code = self:_resolveLanguage(language)
     self.LanguageCode = code
     if self.Destroyed then return end
+    self:_setDirection(RIGHT_TO_LEFT[code] == true)
     -- A window that is still being built waits for its language, an open one changes as soon as it is there.
     if not self.PageTitle then return fetchLanguage(code) end
     task.spawn(fetchLanguage, code)
@@ -615,6 +833,19 @@ Library.Icons = {
     ["circle-x"] = "rbxassetid://76821953846248",
     ["sparkles"] = "rbxassetid://138635884129147",
 }
+
+-- Symbols that point into the reading direction. They look the same upside down, so half a turn mirrors them.
+local DIRECTED = {
+    ["panel-left"] = true, ["panel-right"] = true, ["list"] = true,
+    ["chevron-left"] = true, ["chevron-right"] = true, ["chevrons-left"] = true, ["chevrons-right"] = true,
+    ["arrow-left"] = true, ["arrow-right"] = true, ["move-left"] = true, ["move-right"] = true,
+    ["circle-arrow-left"] = true, ["circle-arrow-right"] = true, ["circle-chevron-left"] = true, ["circle-chevron-right"] = true,
+    ["volume"] = true, ["volume-1"] = true, ["volume-2"] = true, ["volume-x"] = true,
+}
+-- These would stand on their head, so their picture is read backwards. That needs its size in pixels.
+local MIRRORED = {["list-check"] = true, ["list-checks"] = true, ["list-todo"] = true}
+local ICON_PIXELS = 1024
+local directedImages, mirroredImages = {}, {}
 
 local ICON_PACK = "https://raw.githubusercontent.com/silencedevs/SilenceScripts/refs/heads/main/libraries/silenceui/icons.luau"
 local iconPack
@@ -669,7 +900,10 @@ function Library:_findIcon(name)
         -- The pack has no Discord logo, so a chat bubble stands in where images cannot be loaded.
         self.Icons[name] = iconPack[name] or name == "discord" and iconPack["message-circle"] or nil
     end
-    return self.Icons[name]
+    local image = self.Icons[name]
+    if image and DIRECTED[name] then directedImages[image] = true end
+    if image and MIRRORED[name] then mirroredImages[image] = true end
+    return image
 end
 
 -- Accepts "heart-pulse", "lucide:heart-pulse", "HeartPulse", an asset id or a content URL.
@@ -738,7 +972,6 @@ Tab.__index = Tab
 local Section = {}
 Section.__index = Section
 
-local SIDEBAR, INSET, ROW, HEADER = 280, 8, 52, 60
 local RADIUS = 32
 local EDGE = 7 -- pages start this far down, so cards never reach the window's rounded corners
 local MIN_SIZE, MAX_SIZE = Vector2.new(480, 360), Vector2.new(1300, 900)
@@ -774,12 +1007,20 @@ function Window:_text(props, token, parent)
     return label
 end
 
+function Window:_directIcon(image)
+    if directedImages[image.Image] then self:_bind(image, "Rotation", function() return self.RightToLeft and 180 or 0 end) end
+    if not mirroredImages[image.Image] then return end
+    self:_bind(image, "ImageRectOffset", function() return self.RightToLeft and Vector2.new(ICON_PIXELS, 0) or Vector2.zero end)
+    self:_bind(image, "ImageRectSize", function() return self.RightToLeft and Vector2.new(-ICON_PIXELS, ICON_PIXELS) or Vector2.zero end)
+end
+
 function Window:_icon(name, size, token, props, parent)
     local image = create("ImageLabel", {
         BackgroundTransparency = 1, Image = Library:GetIcon(name) or "", Size = UDim2.fromOffset(size, size),
     })
     for key, value in pairs(props or {}) do image[key] = value end
     self:_bind(image, "ImageColor3", token)
+    self:_directIcon(image)
     image.Parent = parent
     return image
 end
@@ -817,6 +1058,7 @@ function Window:_tile(name, color, size, props, parent)
             AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, offset), Size = UDim2.fromOffset(glyph, glyph),
         }, tile)
         for key, value in pairs(props) do image[key] = value end
+        self:_directIcon(image)
         return image
     end
     self:_bind(symbol(size / 28, {ImageColor3 = Color3.new(), ImageTransparency = 0.91, ZIndex = 3}), "Visible", function() return not self.Flat end)
@@ -1149,6 +1391,7 @@ end
 -- A slider passes `describe`, which returns its track as {width, height, color, rest, first, fill, last}:
 -- the track runs from first to last and is filled up to fill, `rest` is the colour behind that.
 -- A switch passes `switch` = {track, low, high} instead.
+-- All of these count from where the track begins, which is on the right in languages read from right to left.
 function Window:_thumb(parent, describe, switch)
     describe = describe or function()
         return {width = switch.width, height = switch.height, color = switch.track.BackgroundColor3, first = 0, fill = switch.width, last = switch.width}
@@ -1248,7 +1491,7 @@ function Window:_thumb(parent, describe, switch)
     -- Runs once per frame, after all springs have moved.
     function thumb.refract()
         if not holder.Parent or not lens then return end
-        local track = describe()
+        local track, turned = describe(), self.RightToLeft
         local press, glass = math.clamp(thumb.press.value, 0, 1), math.clamp(thumb.glass.value, 0, 1)
         local width, height = thumb.width, thumb.height
         local zoom = lerp(1, shape.zoomX, press)
@@ -1262,13 +1505,16 @@ function Window:_thumb(parent, describe, switch)
         local trackHeight = track.height * lerp(1, shape.zoomY, press)
         -- Scale units keep fractions of a pixel, which offsets would drop.
         local function show(frame, from, to)
-            frame.Position = UDim2.fromScale(0.5 + ((from + to) / 2 - thumb.x) * zoom / width, 0.5)
+            local away = ((from + to) / 2 - thumb.x) * zoom / width
+            frame.Position = UDim2.fromScale(turned and 0.5 - away or 0.5 + away, 0.5)
             frame.Size = UDim2.fromScale(math.max(to - from, 0) * zoom / width, trackHeight / height)
         end
         -- How far the real track reaches past each side of the glass. There a switch's copy runs on to the rim.
-        local reaches = {thumb.x - track.first - width / 2, track.last - thumb.x - width / 2}
-        local function beyond(side) return switch and 5 * math.clamp(reaches[side] / 1.5, 0, 1) or 0 end
-        show(lens.copy, track.first - beyond(1), track.fill + beyond(2))
+        local before, after = thumb.x - track.first - width / 2, track.last - thumb.x - width / 2
+        local function beyond(reach) return switch and 5 * math.clamp(reach / 1.5, 0, 1) or 0 end
+        show(lens.copy, track.first - beyond(before), track.fill + beyond(after))
+        -- From here on left and right are those of the screen.
+        local reaches = turned and {after, before} or {before, after}
         lens.copy.BackgroundColor3 = color
         local blurred = glass < 0.97 and track.fill > track.first
         lens.copy.BackgroundTransparency = blurred and 1 - glass * glass or 0
@@ -1318,7 +1564,7 @@ function Window:_thumb(parent, describe, switch)
             local start, curve = shape.start, shape.curve * height / shape.height
             for index, funnel in ipairs(lens.funnels) do
                 local amount = math.clamp((reaches[index] + 2) / 4, 0, 1) * glass
-                funnel.block.BackgroundColor3 = index == 1 and track.fill > track.first and color or rest
+                funnel.block.BackgroundColor3 = index == (turned and 2 or 1) and track.fill > track.first and color or rest
                 funnel.block.BackgroundTransparency = 1 - amount
                 put(funnel, funnel.block, 0, start + curve, 0, height)
                 -- Roblox limits a corner to half the side, so the small bite is made wider.
@@ -1347,11 +1593,11 @@ function Window:_thumb(parent, describe, switch)
                 local left, right = math.max(x - half, 0), math.min(x + half, switch.width)
                 x, thumb.width = (left + right) / 2, right - left
             end
-            holder.Position = UDim2.fromScale(x / 64, switch.height / 2 / 28)
+            holder.Position = UDim2.fromScale(self.RightToLeft and 1 - x / 64 or x / 64, switch.height / 2 / 28)
             holder.Size = UDim2.fromScale(thumb.width / 64, thumb.height / 28)
         else
             local width, area = describe().width, 36
-            holder.Position = UDim2.fromScale(thumb.x / width, 0.5)
+            holder.Position = UDim2.fromScale(self.RightToLeft and 1 - thumb.x / width or thumb.x / width, 0.5)
             holder.Size = UDim2.fromScale(thumb.width / width, thumb.height / area)
         end
         -- The lifted glass throws a wider shadow further down.
@@ -1503,7 +1749,7 @@ end
 local function newBase(options)
     local base = setmetatable({
         Title = options.Title or "SilenceUI", Folder = options.Folder or "SilenceUI",
-        Connections = {}, Bindings = {}, Flat = options.LiquidGlass == false,
+        Connections = {}, Bindings = {}, Places = {}, Ghosts = {}, RightToLeft = false, Flat = options.LiquidGlass == false,
         Accent = options.Accent, Tinted = false, TintedIcons = false, Greetings = options.Greetings, Banners = {},
         Quality = options.Quality or "Auto", Reduced = options.Quality == "Low",
         Logo = options.Logo ~= false and Library:GetImage(options.Logo or Library:GetLogo()) or nil, LogoColor = options.LogoBackground or Color3.new(),
@@ -1540,7 +1786,7 @@ end
 function Library:CreateWindow(options)
     options = options or {}
     local window = newBase(options)
-    window.Tabs, window.Flags, window.FlagOrder, window.HeaderButtons, window.SwitchThumbs = {}, {}, {}, {}, {}
+    window.Tabs, window.Flags, window.FlagOrder, window.HeaderButtons, window.Thumbs = {}, {}, {}, {}, {}
     window.SidebarOpen, window.PageTitleWidth = true, 0
     window.Keywords = options.Keywords or {}
 
@@ -1583,6 +1829,10 @@ function Library:CreateWindow(options)
     window:_showShadows()
 
     window.Overlay = create("Frame", {Name = "Overlay", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 80}, root)
+    window:_alignInside(holder)
+    for _, object in ipairs({window.Sidebar, window.Detail, window.ControlArea, window.Controls, window.TitleBlock, window.SidebarButton.Holder, window.PageTitle}) do
+        window.Places[object] = object.Position
+    end
 
     window.PositionX = newSpring(window.Position.X, 0.12, 1, function() window:_place() end, 0.05)
     window.PositionY = newSpring(window.Position.Y, 0.12, 1, function() window:_place() end, 0.05)
@@ -1663,7 +1913,7 @@ function Window:_isMobile()
 end
 
 function Window:_alignThumbs()
-    for thumb in pairs(self.SwitchThumbs) do thumb.render() end
+    for thumb in pairs(self.Thumbs) do thumb.render() end
 end
 
 function Window:_refit()
@@ -1694,15 +1944,18 @@ function Window:_refit()
 end
 
 -- A dragged window may leave the screen on every side, as long as enough of its header stays to pull it back.
+-- Left and Right are the edges of the screen; the header buttons take up more room than the window buttons.
 local GRAB = {Left = 160, Right = 130, Height = 26}
 local HOME_BAR = {Width = 130, Height = 4, Gap = 9, Touch = Vector2.new(240, 56)}
 
 function Window:_reachable(left, top, width, height)
     local viewport, scale = workspace.CurrentCamera.ViewportSize, self.BaseScale
-    left = math.clamp(left, GRAB.Left * scale - width, viewport.X - GRAB.Right * scale)
+    local atLeft, atRight = GRAB.Left * scale, GRAB.Right * scale
+    if self.RightToLeft then atLeft, atRight = atRight, atLeft end
+    left = math.clamp(left, atLeft - width, viewport.X - atRight)
     -- Roblox's buttons in the corner would catch every touch, so the header must stick out next to or below them.
     local ok, buttons = pcall(function() return GuiService.TopbarInset.Min.X end)
-    local isCovered = left + width < (ok and buttons or 0) + GRAB.Left * scale
+    local isCovered = left + width < (ok and buttons or 0) + atLeft
     local highest = (isCovered and barHeight() or 0) + (GRAB.Height - HEADER) * scale
     -- With the bar below it, the whole window may leave at the top.
     local middle, reach = left + width / 2, HOME_BAR.Width * scale / 2
@@ -1712,8 +1965,6 @@ function Window:_reachable(left, top, width, height)
     end
     return left, math.clamp(top, highest, viewport.Y - GRAB.Height * scale)
 end
-
-local function even(value) return math.floor(value / 2 + 0.5) * 2 end
 
 -- Offsets drop fractions, so exact screen positions are given as a share of the screen.
 function Window:_onScreen(x, y)
@@ -1744,11 +1995,13 @@ function Window:_layout()
     self:_place()
     self.Narrow = width < 640
     self.Scrim.Visible = self.Narrow and self.SidebarOpen
-    self.Sidebar.Position = UDim2.fromOffset(lerp(-SIDEBAR - 24, INSET, open), INSET)
+    self:Put(self.Sidebar, UDim2.fromOffset(lerp(-SIDEBAR - 24, INSET, open), INSET))
     local left = self.Narrow and 0 or math.floor((SIDEBAR + INSET) * math.max(open, 0) + 0.5)
-    self.Detail.Position = UDim2.fromOffset(left, 0)
+    self:Put(self.Detail, UDim2.fromOffset(left, 0))
+    self.DetailWidth = width - left
     self.Detail.Size = UDim2.new(1, -left, 1, 0)
     self:_header()
+    self:_cross()
 end
 
 function Window:_setPageTitle(text)
@@ -1767,6 +2020,13 @@ end
 local function controlScale() return isPhone() and 1.4 or 1 end
 local function controlSize(grown) return lerp(41, 92, grown) * controlScale(), lerp(22, 36, grown) * controlScale() end
 
+-- Header buttons are 46 apart, in the order they were added and the last one at the edge.
+local function buttonPlace(index, count) return -35 - (count - index) * 46 end
+
+-- A button needs 38 up to the next one. It starts to shrink when the sidebar button comes close and is gone
+-- before they touch. Where both can stay side by side it keeps its size.
+local function roomFor(distance, range) return math.clamp((distance - 38) / range, 0, 1) end
+
 -- Logo and title sit in the sidebar and fade over to the window's header when it is collapsed.
 function Window:_header()
     if not self.TitleBlock or not self.SidebarSpring then return end
@@ -1776,8 +2036,16 @@ function Window:_header()
     local controls = lerp(39, 26, grown) + controlSize(grown)
     local button = lerp(16, controls, closed)
     -- In narrow windows the sidebar covers that place, so the button moves along to its right edge.
-    local shift = self.Narrow and math.max(SIDEBAR + INSET + 4 - button, 0) * open or 0
-    self.SidebarButton.Holder.Position = UDim2.fromOffset(button + shift + 19, 31)
+    local shift = self.Narrow and math.max(SIDEBAR + INSET + 4 - button, 0) or 0
+    self:Put(self.SidebarButton.Holder, UDim2.fromOffset(button + shift * open + 19, 31))
+    for index, glass in ipairs(self.HeaderButtons) do
+        local distance = self.DetailWidth + buttonPlace(index, #self.HeaderButtons) - button - 19
+        local size = math.max(roomFor(distance - shift, 4), roomFor(distance - shift * open, 46))
+        glass.Zoom.Scale = math.max(size, 0.01)
+        glass.Holder.Visible = size > 0
+        glass.follow()
+    end
+    self.SidebarButton.follow()
 
     local inSidebar = open > 0.5
     local x, room
@@ -1789,17 +2057,17 @@ function Window:_header()
         room = self.SizeX.value / 2 - self.PageTitleWidth / 2 - x - 16
     end
     local block, gap = self.TitleBlock, self.LogoImage and 40 or 0
-    block.Position, block.Size = UDim2.fromOffset(x, 12), UDim2.fromOffset(math.max(room, gap), 40)
-    -- The page title is centred when that fits, and otherwise takes the space right of the header.
-    local width = self.Detail.AbsoluteSize.X / math.max(self:_scale(), 0.01)
+    self:Put(block, UDim2.fromOffset(x, 12))
+    block.Size = UDim2.fromOffset(math.max(room, gap), 40)
+    -- The page title is centred when that fits, and otherwise takes the space beside the header.
     local right = #self.HeaderButtons > 0 and #self.HeaderButtons * 46 + 16 or 14
     local left = button + 48 + (closed > 0.5 and self.LogoImage and 40 or 0)
     local inset = math.max(left, right)
-    if (width - self.PageTitleWidth) / 2 >= inset then
-        self.PageTitle.Position, self.PageTitle.Size = UDim2.fromOffset(inset, 0), UDim2.new(1, -inset * 2, 0, HEADER)
-    else
-        self.PageTitle.Position, self.PageTitle.Size = UDim2.fromOffset(left, 0), UDim2.new(1, -left - right, 0, HEADER)
+    if (self.DetailWidth - self.PageTitleWidth) / 2 >= inset then
+        left, right = inset, inset
     end
+    self:Put(self.PageTitle, UDim2.fromOffset(left, 0))
+    self.PageTitle.Size = UDim2.new(1, -left - right, 0, HEADER)
     self.PageTitle.TextTransparency = self.Narrow and math.min(open * 2, 1) or 0
     local hidden = 1 - math.clamp(math.abs(open - 0.5) * 2, 0, 1)
     for _, label in ipairs(self.TitleLabels) do label.TextTransparency = room - gap < 44 and 1 or hidden end
@@ -1972,6 +2240,19 @@ function Window:_elastic(glass, raised)
     local light, direction, press, pullX, pullY
     local growth, slim, sideways, symbols = 0, 1, 1, {}
     local oval, sideX, sideY, strength, stage = nil, 0, 0, 1, nil
+    local round, isLightRound = false, false
+
+    -- Glass can change its size while it is pressed, like a search button that opens into a field.
+    -- A header button that shrinks away keeps its shape and is scaled as a whole.
+    local function measure()
+        local size = holder.AbsoluteSize / self:_scale() / (glass.Zoom and glass.Zoom.Scale or 1)
+        local long = math.max(size.X, size.Y, 1)
+        slim = (math.min(size.X, size.Y) / long) ^ 0.4
+        sideways = math.min(PRESS.Sideways * size.Y / math.max(size.X, 1), 1)
+        growth = math.min(PRESS.Growth / long, PRESS.MaxGrowth)
+        if self.Flat then growth = -growth / 5 end
+        round = math.abs(size.X - size.Y) < 1
+    end
 
     -- The stage lies exactly over the holder, also when the layout changes meanwhile.
     local function raise(active)
@@ -1988,21 +2269,30 @@ function Window:_elastic(glass, raised)
         -- While the window minimises, its content lies in a layer with another scale.
         local scale = root.AbsoluteSize.X / math.max(root.Parent.Size.X.Offset, 1)
         if scale <= 0 then return end
-        local place, size = (holder.AbsolutePosition - root.AbsolutePosition) / scale, holder.AbsoluteSize / scale
+        local place = (holder.AbsolutePosition + holder.AbsoluteSize / 2 - root.AbsolutePosition) / scale
+        local shrunk = glass.Zoom and glass.Zoom.Scale or 1
+        local size = holder.AbsoluteSize / scale / shrunk
         if not stage then
-            stage = create("Frame", {Name = "Lens", BackgroundTransparency = 1, ZIndex = 45}, root)
+            stage = create("Frame", {Name = "Lens", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 45}, root)
+            create("UIScale", {}, stage)
             body.Parent = stage
         end
-        stage.Position, stage.Size = UDim2.fromOffset(place.X, place.Y), UDim2.fromOffset(size.X, size.Y)
+        self:Put(stage, UDim2.fromOffset(self.RightToLeft and root.AbsoluteSize.X / scale - place.X or place.X, place.Y))
+        stage.Size = UDim2.fromOffset(size.X, size.Y)
+        stage.UIScale.Scale = shrunk
+        stage.Visible = holder.Visible
     end
+    function glass.follow() if stage then raise(true) end end
 
     local function draw()
+        measure()
         zoom.Scale = 1 + growth * press.value
         local x, y = pullX.value * sideways, pullY.value
         local stretch = math.exp(PRESS.Stretch * math.sqrt(slim) * (x * sideX - y * sideY))
         local active = press.target == 1 or press.value ~= 0 or x ~= 0 or y ~= 0
         if raised then raise(active) end
-        if oval then oval.show(active and not self.Flat) end
+        if oval then oval.show(active and round and not self.Flat) end
+        if light then light.Visible = isLightRound == round end
         body.Size = UDim2.fromScale(stretch, 1 / stretch)
         body.Position = UDim2.fromScale(0.5 + PRESS.Shift * slim * x, 0.5 + PRESS.Shift * slim * y)
         for symbol, size in pairs(symbols) do symbol.Size = UDim2.fromOffset(size.X.Offset * stretch, size.Y.Offset / stretch) end
@@ -2046,24 +2336,19 @@ function Window:_elastic(glass, raised)
     return body, function(input)
         if not isPress(input) or held then return end
         held = true
-        local size, start = holder.AbsoluteSize / self:_scale(), input.Position
-        local long = math.max(size.X, size.Y, 1)
-        slim = (math.min(size.X, size.Y) / long) ^ 0.4
-        sideways = math.min(PRESS.Sideways * size.Y / math.max(size.X, 1), 1)
-        growth = math.min(PRESS.Growth / long, PRESS.MaxGrowth)
-        if self.Flat then growth = -growth / 5 end
+        local start = input.Position
+        measure()
         if next(symbols) == nil then
             for _, object in ipairs(body:GetDescendants()) do
                 if object:IsA("ImageLabel") and object.Size.X.Offset > 0 and object.Size.X.Scale == 0 then symbols[object] = object.Size end
             end
         end
-        local round = math.abs(size.X - size.Y) < 1
         press:To(1, table.unpack(PRESS.Down))
         if not self.Flat then
             if round and not oval then oval = newOval(glass, body) end
             -- Without the picture of a circle a plain round frame lights up.
             local missing = round and glassFiles["glass-round.png"].asset == ""
-            if missing and light and light:IsA("ImageLabel") then
+            if light and (isLightRound ~= round or missing and light:IsA("ImageLabel")) then
                 light:Destroy()
                 light = nil
             end
@@ -2074,6 +2359,7 @@ function Window:_elastic(glass, raised)
                     light = create("Frame", {Name = "Lens", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 15}, body)
                     corner(light)
                 end
+                isLightRound = round
                 direction = create("UIGradient", {}, light)
             end
             aim(input)
@@ -2114,25 +2400,38 @@ function Window:_copyLink(options)
     })
 end
 
--- Round glass button at the top right. With a Link it copies the address, because Roblox does not let
+-- Round glass button at the end of the header. With a Link it copies the address, because Roblox does not let
 -- scripts open a browser:
 --   window:AddButton({Icon = "discord", Title = "Discord", Link = "https://discord.gg/..."})
 --   window:AddButton({Icon = "refresh-cw", Callback = function() ... end})
+-- Light to dark and back, remembered for every script whose theme is "Auto".
+function Window:_switchMode()
+    local name = self.Theme.Dark and "Light" or "Dark"
+    self:SetTheme(name)
+    rememberMode(name)
+end
+
+function Window:_modeIcon(symbol)
+    self:_bind(symbol, "Image", function(theme) return Library:GetIcon(theme.Dark and "sun" or "moon") or "" end)
+end
+
 function Window:AddButton(options)
     local glass = self:_glass({
         Name = "HeaderButton", Size = UDim2.fromOffset(38, 38), ZIndex = 8,
     }, nil, self.Detail, true)
-    self:_icon(options.Icon or "link", 19, self:_ink("Label"), {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5)}, glass.Content)
+    local symbol = self:_icon(options.Icon or "link", 19, self:_ink("Label"), {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5)}, glass.Content)
     self:_pressable(glass, function()
         if options.Link then self:_copyLink(options) end
         fire(options.Callback)
     end)
+    glass.Zoom = create("UIScale", {}, glass.Holder)
     table.insert(self.HeaderButtons, glass)
-    -- Left to right in the order they were added.
-    for place, button in ipairs(self.HeaderButtons) do
-        button.Holder.Position = UDim2.new(1, -35 - (#self.HeaderButtons - place) * 46, 0, 31)
+    for index, button in ipairs(self.HeaderButtons) do
+        self:Put(button.Holder, UDim2.new(1, buttonPlace(index, #self.HeaderButtons), 0, 31))
     end
+    self.Places[glass.Holder] = glass.Holder.Position
     self:_header()
+    return symbol
 end
 
 function Window:SetSidebar(open)
@@ -2184,10 +2483,11 @@ function Window:_buildControls()
         end)
     end
 
-    local AREA = 200
-    glass.Holder.Parent = create("Frame", {Name = "ControlArea", BackgroundTransparency = 1, Size = UDim2.fromOffset(AREA, AREA), ZIndex = 40}, self.Root)
+    self.ControlArea = create("Frame", {Name = "ControlArea", BackgroundTransparency = 1, Size = UDim2.fromOffset(CONTROL_AREA, CONTROL_AREA), ZIndex = 40}, self.Root)
+    self.Controls, glass.Holder.Parent = glass.Holder, self.ControlArea
     local function place(object, x, y, width, height)
-        object.Position, object.Size = UDim2.fromScale(x / AREA, y / AREA), UDim2.fromScale(width / AREA, height / AREA)
+        self:Put(object, UDim2.fromScale(x / CONTROL_AREA, y / CONTROL_AREA))
+        object.Size = UDim2.fromScale(width / CONTROL_AREA, height / CONTROL_AREA)
     end
 
     self.ZoomGlyph, self.ExpandImage = specs[3].icon, specs[3].icon.Image
@@ -2198,7 +2498,7 @@ function Window:_buildControls()
         place(glass.Holder, lerp(22, 14, value), 31 - height / 2, width, height)
         local dot = lerp(6, 20, value) * scale
         for index, spec in ipairs(specs) do
-            spec.dot.Position = UDim2.fromScale(0.5 + (index - 2) * lerp(10, 28, value) * scale / width, 0.5)
+            self:Put(spec.dot, UDim2.fromScale(0.5 + (index - 2) * lerp(10, 28, value) * scale / width, 0.5))
             spec.dot.Size = UDim2.fromScale(dot / width, dot / height)
             spec.dot.BackgroundColor3 = spec.soft:Lerp(spec.vivid, math.clamp(value, 0, 1))
             spec.glow.Transparency = lerp(1, 0.78, math.clamp(value, 0, 1))
@@ -2268,7 +2568,10 @@ function Window:_buildResize()
             Name = "ResizeArc", BackgroundTransparency = 1, Image = ok and image or "", ZIndex = 97 + index,
             Position = UDim2.new(1, -RADIUS, 1, -RADIUS), Size = UDim2.fromOffset(40, 40),
         }, self.Holder), "ImageColor3", handleColor)
+        -- In the other corner a quarter turn makes it fit.
+        self:_bind(arcs[index], "Rotation", function() return self.RightToLeft and 90 or 0 end)
     end
+    self.ResizeArc = arcs[1]
     local grow = newSpring(0, 0.2, 1, function(value) arcs[2].ImageTransparency = 1 - math.clamp(value, 0, 1) end)
     grow.update(0)
 
@@ -2285,7 +2588,7 @@ function Window:_buildResize()
         local scale = self:_scale()
         local height = (bottom + delta.Y - math.max(top - delta.Y, math.min(top, barHeight()))) / scale
         self.Size = Vector2.new(
-            math.clamp(from.X + delta.X * 2 / scale, math.min(MIN_SIZE.X, from.X), MAX_SIZE.X), math.clamp(height, math.min(MIN_SIZE.Y, from.Y), MAX_SIZE.Y))
+            math.clamp(from.X + delta.X * self:_forward() * 2 / scale, math.min(MIN_SIZE.X, from.X), MAX_SIZE.X), math.clamp(height, math.min(MIN_SIZE.Y, from.Y), MAX_SIZE.Y))
         self.PositionY:Hold(math.max((top + bottom) / 2, math.min(top, barHeight()) + self.Size.Y * scale / 2))
         self.Preferred, self.Resized = self.Size, true
         self.SizeX:Hold(self.Size.X)
@@ -2378,7 +2681,7 @@ function Window:_findIconSpot()
     local home = self.IconSpot
     for step = 0, 400, 4 do
         for _, side in ipairs({1, -1}) do
-            local spot = self:_clampIcon(home + Vector2.new(step * side, 0))
+            local spot = self:_clampIcon(home + Vector2.new(step * side * self:_forward(), 0))
             if isFree(spot) then
                 self.IconSpot = spot
                 return
@@ -2634,9 +2937,8 @@ function Window:_buildSidebar(options)
     -- In narrow windows the sidebar covers the page; tapping beside it closes it.
     self.Scrim = create("TextButton", {Name = "Scrim", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 19, Visible = false}, self.Root)
     self:_connect(self.Scrim.Activated, function() self:SetSidebar(false) end)
-    self.SidebarStage = create("CanvasGroup", {Name = "SidebarStage", BackgroundTransparency = 1, Size = UDim2.new(0, SIDEBAR + INSET + 30, 1, 0), ZIndex = 20}, self.Root)
-    local rounding = corner(self.SidebarStage, 0)
-    rounding.TopLeftRadius, rounding.BottomLeftRadius = UDim.new(0, RADIUS), UDim.new(0, RADIUS)
+    self.SidebarStage = create("CanvasGroup", {Name = "SidebarStage", BackgroundTransparency = 1, Size = STAGE_SIZE, ZIndex = 20}, self.Root)
+    corner(self.SidebarStage, RADIUS)
     self:_bind(squircle(RADIUS - INSET, {Size = UDim2.fromScale(1, 1), ZIndex = 0}, bar), "ImageColor3", "Sidebar")
 
     local grip = create("Frame", {Name = "Grip", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 56), Active = true, ZIndex = 6}, bar)
@@ -2678,7 +2980,7 @@ function Window:_buildSidebar(options)
     create("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({
         NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.7, 0), NumberSequenceKeypoint.new(1, 1),
     })}, edge)
-    local edgeScene = create("Frame", {BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, edge)
+    local edgeScene = create("Frame", {Name = "Backdrop", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, edge)
     local veil = self:_bind(create("Frame", {Size = UDim2.fromScale(1, 1), ZIndex = 2}, edge), "BackgroundColor3", "Sidebar")
     create("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({
         NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.15, 0.1), NumberSequenceKeypoint.new(0.8, 0.65), NumberSequenceKeypoint.new(1, 1),
@@ -2954,6 +3256,23 @@ function Window:_matches(texts, query, step)
     return true
 end
 
+-- The entries that fit best, for lists outside the tabs. `read` returns the texts of an entry.
+function Window:_find(entries, text, read)
+    local query = parseQuery(text)
+    if not query then return entries end
+    local most = query.Whole.Limit
+    for _, typed in ipairs(query.Words) do most = math.max(most, typed.Limit) end
+    for _, step in ipairs(SEARCH_STEPS) do
+        if step.Foreign or step.Limit and step.Limit > most then continue end
+        local found = {}
+        for _, entry in ipairs(entries) do
+            if self:_matches(read(entry), query, step) then table.insert(found, entry) end
+        end
+        if #found > 0 then return found end
+    end
+    return {}
+end
+
 -- Every tab, section and row that one step finds. `pause` is called in between and may stop the search.
 function Window:_scan(query, step, pause)
     local hits = {}
@@ -3019,6 +3338,7 @@ function Window:_newPage(name)
     }, self.Pages)
     create("UIPadding", {PaddingTop = UDim.new(0, HEADER + 10 - EDGE), PaddingLeft = UDim.new(0, 20), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 34)}, page)
     create("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 22), HorizontalAlignment = Enum.HorizontalAlignment.Center}, page)
+    self:Mirror(page)
     self:_connect(page:GetPropertyChangedSignal("CanvasPosition"), function()
         if page:GetAttribute("Nudging") then return end
         self:_closeMenu()
@@ -3034,7 +3354,7 @@ function Window:_indicate(page)
     local rail = self.SizeY.value - HEADER - RADIUS - 14
     local length = math.max(rail * view / content, 30)
     self.Indicator.Size = UDim2.fromOffset(3, length)
-    self.Indicator.Position = UDim2.new(1, -5, 0, HEADER + 6 + (rail - length) * math.clamp(page.CanvasPosition.Y / (content - view), 0, 1))
+    self:Put(self.Indicator, UDim2.new(1, -5, 0, HEADER + 6 + (rail - length) * math.clamp(page.CanvasPosition.Y / (content - view), 0, 1)))
     self.IndicatorFade:To(1)
     self.IndicatorToken = (self.IndicatorToken or 0) + 1
     local token = self.IndicatorToken
@@ -3135,6 +3455,7 @@ function Window:Tab(options)
     self:_tile(options.Icon or "circle", options.Color, 28, {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0)}, row)
     tab.Label = self:_text({Text = tab.Title, TextSize = 16, Position = UDim2.fromOffset(50, 0), Size = UDim2.new(1, -62, 1, 0)}, "Label", row)
     tab.Row = row
+    self:Mirror(row)
     tab.Highlight = newSpring(0, 0.22, 1, function(value) row.BackgroundTransparency = 1 - value end)
 
     local hovering, pressing = false, false
@@ -3255,6 +3576,7 @@ function Section:_build()
         }, "Secondary", frame)
         create("UIPadding", {PaddingLeft = UDim.new(0, 20), PaddingRight = UDim.new(0, 20)}, text)
     end
+    window:Mirror(frame)
 end
 
 -- Puts the section on its own page or among the search results.
@@ -3297,6 +3619,7 @@ function Section:_update(onlyBuilt)
         if index > 1 and not row.Line then
             row.Line = create("Frame", {Position = UDim2.fromOffset(row.Left, 0), Size = UDim2.new(1, -row.Left - 20, 0, 1)}, row.Frame)
             window:_bind(row.Line, "BackgroundColor3", "Separator")
+            window:Mirror(row.Line)
         end
         if row.Line then row.Line.Visible = index > 1 end
     end
@@ -3322,8 +3645,9 @@ function Window:_showIcon(row)
     if not row.Shift then
         if not self.TabIconsOnly then return end
         row.Shift = create("UIPadding", {}, row.Frame)
+        self:Mirror(row.Shift)
     end
-    row.Shift.PaddingLeft = UDim.new(0, self.TabIconsOnly and 20 - row.Left or 0)
+    row.Shift[self.RightToLeft and "PaddingRight" or "PaddingLeft"] = UDim.new(0, self.TabIconsOnly and 20 - row.Left or 0)
 end
 
 -- Rows are data at first. `build` adds what the element needs once the row is shown, so elements keep their
@@ -3374,7 +3698,8 @@ function Section:_buildRow(row)
         window:_connect(frame.InputEnded, function(input) if isPress(input) then highlight:To(0) end end)
     end
     if row.IconId then
-        local tile = window:_tile(row.IconId, options.Color, 28, {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, 0)}, frame)
+        local anchor, position = Vector2.new(0, 0.5), UDim2.new(0, 16, 0.5, 0)
+        local tile = window:_tile(row.IconId, options.Color, 28, {AnchorPoint = anchor, Position = position}, frame)
         row.Icon = tile
         window:_showIcon(row)
         -- A picture replaces the icon once it is loaded. The icon stays when it cannot be loaded.
@@ -3382,8 +3707,9 @@ function Section:_buildRow(row)
             task.spawn(function()
                 local image = Library:GetImage(options.Image)
                 if not image or not tile.Parent then return end
-                local picture = create("ImageLabel", {BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Crop, AnchorPoint = tile.AnchorPoint, Position = tile.Position, Size = tile.Size}, frame)
+                local picture = create("ImageLabel", {BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Crop, AnchorPoint = anchor, Position = position, Size = tile.Size}, frame)
                 corner(picture)
+                window:Mirror(picture)
                 tile.Visible, row.Icon = false, picture
                 window:_showIcon(row)
             end)
@@ -3412,6 +3738,7 @@ function Section:_buildRow(row)
     local build = row.Build
     row.Build = nil
     pcall(build, row)
+    window:Mirror(frame)
 end
 
 -- Extra values fill "{}" in the text.
@@ -3560,7 +3887,7 @@ function Section:Switch(options)
         local thumb = window:_thumb(area, nil, {track = track, low = MIN_X, high = MAX_X})
         local travel = newSpring(element.Value and MAX_X or MIN_X, 0.42, 1, function(value, velocity) thumb.move(value, velocity) end, 0.02)
         thumb.move(travel.value)
-        window.SwitchThumbs[thumb] = true
+        window.Thumbs[thumb] = true
 
         -- Without Liquid Glass the thumb goes a little too far and comes back.
         function show(value)
@@ -3579,7 +3906,7 @@ function Section:Switch(options)
             window:_activePage().ScrollingEnabled = false
             thumb.down()
         end, function(delta)
-            local x = delta.X / window:_scale()
+            local x = delta.X * window:_forward() / window:_scale()
             if math.abs(x) > 4 then moved = true end
             if not moved then return end
             local wanted = from + x
@@ -3695,6 +4022,7 @@ function Section:Slider(options)
         thumb = window:_thumb(area, function()
             return {width = trackWidth(), height = 6, color = fill.BackgroundColor3, rest = base.BackgroundColor3, first = first, fill = filled, last = last}
         end)
+        window.Thumbs[thumb] = true
         local pulled = 0
         local function place(value, velocity)
             local width = trackWidth()
@@ -3707,13 +4035,14 @@ function Section:Slider(options)
             -- The colour ends in the middle of the thumb, but close to an end it runs on to that end.
             local toEnd = math.clamp((x - stop) / 7 + 1, 0, 1) - math.clamp((start - x) / 7 + 1, 0, 1)
             filled = math.clamp(x + toEnd * THUMB_W / 2, first, last)
-            base.Position, base.Size = UDim2.new(0, first, 0.5, 0), UDim2.new(1, last - first - width, 0, 6)
+            window:Put(base, UDim2.new(0, first, 0.5, 0))
+            base.Size = UDim2.new(1, last - first - width, 0, 6)
             fill.Size = UDim2.new(0, filled - first, 1, 0)
             if over ~= pulled then
                 pulled = over
                 for side, item in pairs(caps) do
                     local pull = (side == 0) == (over < 0) and over or 0
-                    item.icon.Position = item.position + UDim2.fromOffset(pull * 0.46, 0)
+                    window:Put(item.icon, item.position + UDim2.fromOffset(pull * 0.46, 0))
                     item.icon.Size = UDim2.fromOffset(20 + math.abs(pull) * 0.28, 20 + math.abs(pull) * 0.28)
                 end
             end
@@ -3734,6 +4063,7 @@ function Section:Slider(options)
             window:_activePage().ScrollingEnabled = false
             before = element.Value
             local x = (input.Position.X - area.AbsolutePosition.X) / window:_scale()
+            if window.RightToLeft then x = trackWidth() - x end
             -- Grabbing the thumb keeps its offset; touching the track jumps there.
             from = math.abs(x - thumb.x) < 26 and math.clamp(travel.value, 0, 1) or math.clamp((x - THUMB_W / 2) / (trackWidth() - THUMB_W), 0, 1)
             thumb.down()
@@ -3745,7 +4075,7 @@ function Section:Slider(options)
             end
         end, function(delta)
             local range = trackWidth() - THUMB_W
-            local wanted = from + delta.X / window:_scale() / range
+            local wanted = from + delta.X * window:_forward() / window:_scale() / range
             local position = math.clamp(wanted, 0, 1)
             slide(window.Flat and position or position + rubber((wanted - position) * range, 18) / range, 0.09)
             local value = quantise(fromRatio(position))
@@ -3859,6 +4189,7 @@ function Window:_openMenu(element, anchor)
         widest = math.max(widest, textWidth(self:Translate(value), 14))
     end
     if self.Menu or self.Destroyed or self.ActiveInput then return end
+    self:_endCrossing()
     local scale = self:_scale()
     local rootPosition = self.Root.AbsolutePosition
     local rootSize = self.Root.AbsoluteSize / scale
@@ -3874,12 +4205,13 @@ function Window:_openMenu(element, anchor)
     local origin = (anchor.AbsolutePosition - rootPosition) / scale
     local extent = anchor.AbsoluteSize / scale
     local x = math.max(origin.X + extent.X - width - 6, 12)
+    if self.RightToLeft then x = math.min(origin.X + 6, rootSize.X - width - 12) end
     local y = math.clamp(origin.Y + extent.Y / 2 - 20, 12, math.max(rootSize.Y - height - 12, 12))
     -- The value text turns into a drop, which falls out of the row and swells into the menu. Closing, the
     -- menu shrinks back into the row and the value springs up again. Measured on an iPad.
     local function trigger()
         local textWidth = math.min(element._label.TextBounds.X, element._label.AbsoluteSize.X) / scale
-        return origin.X + extent.X - 52 - textWidth, origin.Y + extent.Y / 2 - 16, textWidth + 44, 32
+        return self.RightToLeft and origin.X + 8 or origin.X + extent.X - 52 - textWidth, origin.Y + extent.Y / 2 - 16, textWidth + 44, 32
     end
     element._menu = nil
 
@@ -3931,6 +4263,7 @@ function Window:_openMenu(element, anchor)
             if element.Multi then check.Visible = element:_isSelected(value) else self:_closeMenu() end
         end)
     end
+    self:Mirror(list)
 
     -- The round drop only takes on the corners of the menu towards the end.
     -- The fall is quicker than the growing and glides back up a little, which gives the path its curve.
@@ -3966,7 +4299,8 @@ function Window:_openMenu(element, anchor)
             -- Below zero the value rises above its place for a moment.
             local offset = menu.closing and value < 0 and value * 130 or math.clamp(away, 0, 1) * 12
             element._label.TextTransparency, element._chevron.ImageTransparency = gone, gone
-            element._label.Position, element._chevron.Position = UDim2.new(1, -40, 0.5, offset), UDim2.new(1, -18, 0.5, offset)
+            self:Put(element._label, UDim2.new(1, -40, 0.5, offset))
+            self:Put(element._chevron, UDim2.new(1, -18, 0.5, offset))
         end
 
         -- Text that the round corners would not cover yet stays hidden.
@@ -4042,8 +4376,9 @@ local BANNER_OPACITY = 0.6
 --     Callback = function() ... end,                       -- tapping the banner
 --     Buttons = {{Title = "Undo", Callback = function() ... end}},
 -- })
--- Banners slide in at the top right, on phones at the top centre. They can be swiped away, wait while
--- the pointer rests on them, and also show while the window is minimised. Duration = 0 keeps one open.
+-- Banners slide in at the top right, in languages read from right to left at the top left and on phones at
+-- the top centre. They can be swiped away, wait while the pointer rests on them, and also show while the
+-- window is minimised. Duration = 0 keeps one open.
 function Window:Notify(options)
     regainRights()
     if type(options) ~= "table" then options = {Text = tostring(options)} end
@@ -4137,12 +4472,16 @@ function Window:_showBanner(banner, options)
         end)
     end
 
-    if RIGHT_TO_LEFT[self.LanguageCode] then mirror(holder) end
+    self:_alignInside(holder)
 
-    local drag = 0
-    local restX, captured = phone and viewport.X / 2 or viewport.X - BANNER * scale / 2 - 16, Vector2.zero
+    local drag, captured = 0, Vector2.zero
+    local function restX()
+        if phone then return viewport.X / 2 end
+        local edge = BANNER * scale / 2 + 16
+        return self.RightToLeft and edge or viewport.X - edge
+    end
     function banner.capture(y)
-        captured = Vector2.new(restX, y)
+        captured = Vector2.new(restX(), y)
         if self:_isSolid() then return backdrop:ClearAllChildren() end
         local origin = self.Gui.AbsolutePosition + captured - Vector2.new(BANNER * scale / 2, 0)
         local sources = self:_gameInterface()
@@ -4152,11 +4491,11 @@ function Window:_showBanner(banner, options)
     end
     local function place()
         local shown = banner.shown.value
-        local x, y = viewport.X - BANNER * scale / 2 - 16, banner.offset.value
+        local x, y = restX(), banner.offset.value
         if phone then
-            x, y = viewport.X / 2, lerp(-banner.height - 30, y, shown) + drag
+            y = lerp(-banner.height - 30, y, shown) + drag
         else
-            x += (1 - shown) * (BANNER * scale + 50) + drag
+            x += (1 - shown) * (BANNER * scale + 50) * self:_forward() + drag
         end
         holder.Position = self:_onScreen(x, y)
         backdrop.Position = UDim2.fromOffset((captured.X - x) / scale, (captured.Y - y) / scale)
@@ -4181,9 +4520,9 @@ function Window:_showBanner(banner, options)
     self:_drag(holder, function() moved = false end, function(delta)
         if delta.Magnitude > 6 then moved = true end
         -- Follows the finger towards the edge it came from and resists the other way.
-        local pull = phone and -delta.Y or delta.X
+        local pull = phone and -delta.Y or delta.X * self:_forward()
         pull = pull > 0 and pull or pull * 0.15
-        drag = phone and -pull or pull
+        drag = phone and -pull or pull * self:_forward()
         place()
     end, function()
         if banner.closing then return end
@@ -4415,14 +4754,9 @@ function Library:CreateKeyPrompt(options)
     if options.Source then
         round("Source", options.Source.Icon or "github", function() prompt:_copyLink(options.Source) end)
     end
-    local symbol = round("Mode", "moon", function()
-        local name = prompt.Theme.Dark and "Light" or "Dark"
-        prompt:SetTheme(name)
-        rememberMode(name)
-    end)
-    prompt:_bind(symbol, "Image", function(theme) return Library:GetIcon(theme.Dark and "sun" or "moon") or "" end)
+    prompt:_modeIcon(round("Mode", "moon", function() prompt:_switchMode() end))
 
-    if RIGHT_TO_LEFT[prompt.LanguageCode] then mirror(root) end
+    prompt:Mirror(root)
 
     local function avoidKeyboard()
         local top = UserInputService.OnScreenKeyboardVisible and UserInputService.OnScreenKeyboardPosition.Y or math.huge

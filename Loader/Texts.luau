@@ -1594,6 +1594,9 @@ local Translations = {
         ["OUTDATED"] = "VERALTET",
         ["Joining…"] = "Trete bei…",
         ["Could not join. Try again."] = "Beitritt fehlgeschlagen. Versuch es noch mal.",
+        ["Search"] = "Suchen",
+        ["No game found"] = "Kein Spiel gefunden",
+        ["Request a game"] = "Spiel wünschen",
     },
     es = {
         ["Enter the key to use Silence."] = "Introduce la key para usar Silence.",
@@ -1616,6 +1619,9 @@ local Translations = {
         ["OUTDATED"] = "DESACTUALIZADO",
         ["Joining…"] = "Entrando…",
         ["Could not join. Try again."] = "No se pudo entrar. Inténtalo de nuevo.",
+        ["Search"] = "Buscar",
+        ["No game found"] = "No se encontró ningún juego",
+        ["Request a game"] = "Pedir un juego",
     },
     fr = {
         ["Enter the key to use Silence."] = "Saisis la clé pour utiliser Silence.",
@@ -1639,6 +1645,9 @@ local Translations = {
         ["OUTDATED"] = "OBSOLÈTE",
         ["Joining…"] = "Connexion…",
         ["Could not join. Try again."] = "Impossible de rejoindre. Réessaie.",
+        ["Search"] = "Rechercher",
+        ["No game found"] = "Aucun jeu trouvé",
+        ["Request a game"] = "Demander un jeu",
     },
     pt = {
         ["Enter the key to use Silence."] = "Digite a key para usar o Silence.",
@@ -1661,6 +1670,9 @@ local Translations = {
         ["OUTDATED"] = "DESATUALIZADO",
         ["Joining…"] = "Entrando…",
         ["Could not join. Try again."] = "Não foi possível entrar. Tente de novo.",
+        ["Search"] = "Buscar",
+        ["No game found"] = "Nenhum jogo encontrado",
+        ["Request a game"] = "Pedir um jogo",
     },
     it = {
         ["Enter the key to use Silence."] = "Inserisci la key per usare Silence.",
@@ -1683,6 +1695,9 @@ local Translations = {
         ["OUTDATED"] = "OBSOLETO",
         ["Joining…"] = "Accesso…",
         ["Could not join. Try again."] = "Impossibile entrare. Riprova.",
+        ["Search"] = "Cerca",
+        ["No game found"] = "Nessun gioco trovato",
+        ["Request a game"] = "Richiedi un gioco",
     },
     pl = {
         ["Enter the key to use Silence."] = "Wpisz klucz, aby używać Silence.",
@@ -1706,6 +1721,9 @@ local Translations = {
         ["OUTDATED"] = "NIEAKTUALNY",
         ["Joining…"] = "Dołączanie…",
         ["Could not join. Try again."] = "Nie udało się dołączyć. Spróbuj ponownie.",
+        ["Search"] = "Szukaj",
+        ["No game found"] = "Nie znaleziono gry",
+        ["Request a game"] = "Zaproponuj grę",
     },
     ru = {
         ["Enter the key to use Silence."] = "Введи ключ, чтобы использовать Silence.",
@@ -1729,6 +1747,9 @@ local Translations = {
         ["OUTDATED"] = "УСТАРЕЛ",
         ["Joining…"] = "Подключение…",
         ["Could not join. Try again."] = "Не удалось войти. Попробуй ещё раз.",
+        ["Search"] = "Поиск",
+        ["No game found"] = "Игра не найдена",
+        ["Request a game"] = "Предложить игру",
     },
     tr = {
         ["Enter the key to use Silence."] = "Silence'ı kullanmak için anahtarı gir.",
@@ -1752,6 +1773,9 @@ local Translations = {
         ["OUTDATED"] = "GÜNCEL DEĞİL",
         ["Joining…"] = "Katılınıyor…",
         ["Could not join. Try again."] = "Katılınamadı. Tekrar dene.",
+        ["Search"] = "Ara",
+        ["No game found"] = "Oyun bulunamadı",
+        ["Request a game"] = "Oyun iste",
     },
     id = {
         ["Enter the key to use Silence."] = "Masukkan key untuk memakai Silence.",
@@ -1774,6 +1798,9 @@ local Translations = {
         ["OUTDATED"] = "USANG",
         ["Joining…"] = "Bergabung…",
         ["Could not join. Try again."] = "Gagal bergabung. Coba lagi.",
+        ["Search"] = "Cari",
+        ["No game found"] = "Game tidak ditemukan",
+        ["Request a game"] = "Minta game",
     },
     vi = {
         ["Enter the key to use Silence."] = "Nhập key để sử dụng Silence.",
@@ -1796,6 +1823,9 @@ local Translations = {
         ["OUTDATED"] = "LỖI THỜI",
         ["Joining…"] = "Đang vào…",
         ["Could not join. Try again."] = "Không thể vào. Hãy thử lại.",
+        ["Search"] = "Tìm kiếm",
+        ["No game found"] = "Không tìm thấy game",
+        ["Request a game"] = "Yêu cầu game",
     },
     th = {
         ["Enter the key to use Silence."] = "ใส่คีย์เพื่อใช้ Silence",
@@ -1819,6 +1849,9 @@ local Translations = {
         ["OUTDATED"] = "ล้าสมัย",
         ["Joining…"] = "กำลังเข้าร่วม…",
         ["Could not join. Try again."] = "เข้าร่วมไม่สำเร็จ ลองอีกครั้ง",
+        ["Search"] = "ค้นหา",
+        ["No game found"] = "ไม่พบเกม",
+        ["Request a game"] = "ขอเกม",
     },
     fil = {
         ["Enter the key to use Silence."] = "Ilagay ang key para magamit ang Silence.",
@@ -1841,6 +1874,9 @@ local Translations = {
         ["OUTDATED"] = "LUMA NA",
         ["Joining…"] = "Sumasali…",
         ["Could not join. Try again."] = "Hindi makasali. Subukan ulit.",
+        ["Search"] = "Maghanap",
+        ["No game found"] = "Walang nahanap na laro",
+        ["Request a game"] = "Mag-request ng laro",
     },
     ja = {
         ["Enter the key to use Silence."] = "Silenceを使うにはキーを入力してください。",
@@ -1864,6 +1900,9 @@ local Translations = {
         ["OUTDATED"] = "更新停止",
         ["Joining…"] = "参加中…",
         ["Could not join. Try again."] = "参加できませんでした。もう一度お試しください。",
+        ["Search"] = "検索",
+        ["No game found"] = "ゲームが見つかりません",
+        ["Request a game"] = "ゲームをリクエスト",
     },
     ko = {
         ["Enter the key to use Silence."] = "Silence를 사용하려면 키를 입력하세요.",
@@ -1887,6 +1926,9 @@ local Translations = {
         ["OUTDATED"] = "구버전",
         ["Joining…"] = "참가 중…",
         ["Could not join. Try again."] = "참가하지 못했습니다. 다시 시도하세요.",
+        ["Search"] = "검색",
+        ["No game found"] = "게임을 찾을 수 없음",
+        ["Request a game"] = "게임 요청하기",
     },
     zh = {
         ["Enter the key to use Silence."] = "输入密钥即可使用 Silence。",
@@ -1910,6 +1952,9 @@ local Translations = {
         ["OUTDATED"] = "已过时",
         ["Joining…"] = "正在加入…",
         ["Could not join. Try again."] = "无法加入，请重试。",
+        ["Search"] = "搜索",
+        ["No game found"] = "未找到游戏",
+        ["Request a game"] = "请求添加游戏",
     },
     ["zh-tw"] = {
         ["Enter the key to use Silence."] = "輸入金鑰即可使用 Silence。",
@@ -1933,6 +1978,9 @@ local Translations = {
         ["OUTDATED"] = "已過時",
         ["Joining…"] = "正在加入…",
         ["Could not join. Try again."] = "無法加入，請再試一次。",
+        ["Search"] = "搜尋",
+        ["No game found"] = "找不到遊戲",
+        ["Request a game"] = "許願遊戲",
     },
     ar = {
         ["Enter the key to use Silence."] = "أدخل المفتاح لاستخدام Silence.",
@@ -1956,6 +2004,9 @@ local Translations = {
         ["OUTDATED"] = "قديم",
         ["Joining…"] = "جارٍ الانضمام…",
         ["Could not join. Try again."] = "تعذّر الانضمام. حاول مرة أخرى.",
+        ["Search"] = "بحث",
+        ["No game found"] = "لم يتم العثور على لعبة",
+        ["Request a game"] = "اطلب لعبة",
     },
     nl = {
         ["Enter the key to use Silence."] = "Voer de key in om Silence te gebruiken.",
@@ -1977,6 +2028,9 @@ local Translations = {
         ["OUTDATED"] = "VEROUDERD",
         ["Joining…"] = "Deelnemen…",
         ["Could not join. Try again."] = "Deelnemen mislukt. Probeer het opnieuw.",
+        ["Search"] = "Zoeken",
+        ["No game found"] = "Geen game gevonden",
+        ["Request a game"] = "Game aanvragen",
     },
     sv = {
         ["Enter the key to use Silence."] = "Ange nyckeln för att använda Silence.",
@@ -2000,6 +2054,9 @@ local Translations = {
         ["OUTDATED"] = "FÖRÅLDRAT",
         ["Joining…"] = "Ansluter…",
         ["Could not join. Try again."] = "Det gick inte att ansluta. Försök igen.",
+        ["Search"] = "Sök",
+        ["No game found"] = "Inget spel hittades",
+        ["Request a game"] = "Önska ett spel",
     },
     da = {
         ["Enter the key to use Silence."] = "Indtast nøglen for at bruge Silence.",
@@ -2023,6 +2080,9 @@ local Translations = {
         ["OUTDATED"] = "FORÆLDET",
         ["Joining…"] = "Deltager…",
         ["Could not join. Try again."] = "Kunne ikke deltage. Prøv igen.",
+        ["Search"] = "Søg",
+        ["No game found"] = "Intet spil fundet",
+        ["Request a game"] = "Ønsk et spil",
     },
     nb = {
         ["Enter the key to use Silence."] = "Skriv inn nøkkelen for å bruke Silence.",
@@ -2046,6 +2106,9 @@ local Translations = {
         ["OUTDATED"] = "UTDATERT",
         ["Joining…"] = "Blir med…",
         ["Could not join. Try again."] = "Kunne ikke bli med. Prøv igjen.",
+        ["Search"] = "Søk",
+        ["No game found"] = "Fant ingen spill",
+        ["Request a game"] = "Ønsk deg et spill",
     },
     fi = {
         ["Enter the key to use Silence."] = "Anna avain, jotta voit käyttää Silencea.",
@@ -2069,6 +2132,9 @@ local Translations = {
         ["OUTDATED"] = "VANHENTUNUT",
         ["Joining…"] = "Liitytään…",
         ["Could not join. Try again."] = "Liittyminen epäonnistui. Yritä uudelleen.",
+        ["Search"] = "Hae",
+        ["No game found"] = "Peliä ei löytynyt",
+        ["Request a game"] = "Toivo peliä",
     },
     et = {
         ["Enter the key to use Silence."] = "Silence'i kasutamiseks sisesta võti.",
@@ -2092,6 +2158,9 @@ local Translations = {
         ["OUTDATED"] = "AEGUNUD",
         ["Joining…"] = "Liitumine…",
         ["Could not join. Try again."] = "Liitumine ebaõnnestus. Proovi uuesti.",
+        ["Search"] = "Otsi",
+        ["No game found"] = "Mängu ei leitud",
+        ["Request a game"] = "Soovi mängu",
     },
     lv = {
         ["Enter the key to use Silence."] = "Ievadi atslēgu, lai lietotu Silence.",
@@ -2115,6 +2184,9 @@ local Translations = {
         ["OUTDATED"] = "NOVECOJIS",
         ["Joining…"] = "Pievienojas…",
         ["Could not join. Try again."] = "Neizdevās pievienoties. Mēģini vēlreiz.",
+        ["Search"] = "Meklēt",
+        ["No game found"] = "Spēle nav atrasta",
+        ["Request a game"] = "Ieteikt spēli",
     },
     lt = {
         ["Enter the key to use Silence."] = "Įvesk raktą, kad galėtum naudoti Silence.",
@@ -2138,6 +2210,9 @@ local Translations = {
         ["OUTDATED"] = "PASENĘS",
         ["Joining…"] = "Jungiamasi…",
         ["Could not join. Try again."] = "Nepavyko prisijungti. Bandyk dar kartą.",
+        ["Search"] = "Ieškoti",
+        ["No game found"] = "Žaidimas nerastas",
+        ["Request a game"] = "Pasiūlyti žaidimą",
     },
     cs = {
         ["Enter the key to use Silence."] = "Zadej klíč a používej Silence.",
@@ -2161,6 +2236,9 @@ local Translations = {
         ["OUTDATED"] = "ZASTARALÉ",
         ["Joining…"] = "Připojování…",
         ["Could not join. Try again."] = "Nepodařilo se připojit. Zkus to znovu.",
+        ["Search"] = "Hledat",
+        ["No game found"] = "Žádná hra nenalezena",
+        ["Request a game"] = "Navrhnout hru",
     },
     sk = {
         ["Enter the key to use Silence."] = "Zadaj kľúč a používaj Silence.",
@@ -2184,6 +2262,9 @@ local Translations = {
         ["OUTDATED"] = "ZASTARANÉ",
         ["Joining…"] = "Pripájanie…",
         ["Could not join. Try again."] = "Nepodarilo sa pripojiť. Skús to znova.",
+        ["Search"] = "Hľadať",
+        ["No game found"] = "Nenašla sa žiadna hra",
+        ["Request a game"] = "Navrhnúť hru",
     },
     hu = {
         ["Enter the key to use Silence."] = "Add meg a kulcsot a Silence használatához.",
@@ -2207,6 +2288,9 @@ local Translations = {
         ["OUTDATED"] = "ELAVULT",
         ["Joining…"] = "Csatlakozás…",
         ["Could not join. Try again."] = "Nem sikerült csatlakozni. Próbáld újra.",
+        ["Search"] = "Keresés",
+        ["No game found"] = "Nincs ilyen játék",
+        ["Request a game"] = "Játék kérése",
     },
     ro = {
         ["Enter the key to use Silence."] = "Introdu cheia pentru a folosi Silence.",
@@ -2230,6 +2314,9 @@ local Translations = {
         ["OUTDATED"] = "ÎNVECHIT",
         ["Joining…"] = "Se conectează…",
         ["Could not join. Try again."] = "Nu s-a putut intra. Încearcă din nou.",
+        ["Search"] = "Caută",
+        ["No game found"] = "Niciun joc găsit",
+        ["Request a game"] = "Cere un joc",
     },
     uk = {
         ["Enter the key to use Silence."] = "Введи ключ, щоб користуватися Silence.",
@@ -2253,6 +2340,9 @@ local Translations = {
         ["OUTDATED"] = "ЗАСТАРІВ",
         ["Joining…"] = "Підключення…",
         ["Could not join. Try again."] = "Не вдалося приєднатися. Спробуй ще раз.",
+        ["Search"] = "Пошук",
+        ["No game found"] = "Гру не знайдено",
+        ["Request a game"] = "Запропонувати гру",
     },
     bg = {
         ["Enter the key to use Silence."] = "Въведи ключа, за да използваш Silence.",
@@ -2276,6 +2366,9 @@ local Translations = {
         ["OUTDATED"] = "ОСТАРЯЛ",
         ["Joining…"] = "Присъединяване…",
         ["Could not join. Try again."] = "Неуспешно присъединяване. Опитай отново.",
+        ["Search"] = "Търсене",
+        ["No game found"] = "Няма намерена игра",
+        ["Request a game"] = "Предложи игра",
     },
     hr = {
         ["Enter the key to use Silence."] = "Unesi ključ za korištenje Silencea.",
@@ -2299,6 +2392,9 @@ local Translations = {
         ["OUTDATED"] = "ZASTARJELO",
         ["Joining…"] = "Pridruživanje…",
         ["Could not join. Try again."] = "Pridruživanje nije uspjelo. Pokušaj ponovno.",
+        ["Search"] = "Traži",
+        ["No game found"] = "Nijedna igra nije pronađena",
+        ["Request a game"] = "Predloži igru",
     },
     bs = {
         ["Enter the key to use Silence."] = "Unesi ključ za korištenje Silencea.",
@@ -2322,6 +2418,9 @@ local Translations = {
         ["OUTDATED"] = "ZASTARJELO",
         ["Joining…"] = "Pridruživanje…",
         ["Could not join. Try again."] = "Pridruživanje nije uspjelo. Pokušaj ponovo.",
+        ["Search"] = "Traži",
+        ["No game found"] = "Nijedna igra nije pronađena",
+        ["Request a game"] = "Predloži igru",
     },
     sr = {
         ["Enter the key to use Silence."] = "Unesi ključ da koristiš Silence.",
@@ -2345,6 +2444,9 @@ local Translations = {
         ["OUTDATED"] = "ЗАСТАРЕЛО",
         ["Joining…"] = "Придруживање…",
         ["Could not join. Try again."] = "Придруживање није успело. Покушај поново.",
+        ["Search"] = "Претрага",
+        ["No game found"] = "Ниједна игра није пронађена",
+        ["Request a game"] = "Предложи игру",
     },
     sl = {
         ["Enter the key to use Silence."] = "Vnesi ključ za uporabo Silence.",
@@ -2368,6 +2470,9 @@ local Translations = {
         ["OUTDATED"] = "ZASTARELO",
         ["Joining…"] = "Pridruževanje…",
         ["Could not join. Try again."] = "Pridružitev ni uspela. Poskusi znova.",
+        ["Search"] = "Išči",
+        ["No game found"] = "Nobena igra ni najdena",
+        ["Request a game"] = "Predlagaj igro",
     },
     sq = {
         ["Enter the key to use Silence."] = "Vendos çelësin për të përdorur Silence.",
@@ -2391,6 +2496,9 @@ local Translations = {
         ["OUTDATED"] = "I VJETRUAR",
         ["Joining…"] = "Po hyn…",
         ["Could not join. Try again."] = "Hyrja dështoi. Provo përsëri.",
+        ["Search"] = "Kërko",
+        ["No game found"] = "Nuk u gjet asnjë lojë",
+        ["Request a game"] = "Kërko një lojë",
     },
     el = {
         ["Enter the key to use Silence."] = "Βάλε το κλειδί για να μπεις στο Silence.",
@@ -2414,6 +2522,9 @@ local Translations = {
         ["OUTDATED"] = "ΞΕΠΕΡΑΣΜΕΝΟ",
         ["Joining…"] = "Σύνδεση…",
         ["Could not join. Try again."] = "Η είσοδος απέτυχε. Δοκίμασε ξανά.",
+        ["Search"] = "Αναζήτηση",
+        ["No game found"] = "Δεν βρέθηκε παιχνίδι",
+        ["Request a game"] = "Πρότεινε παιχνίδι",
     },
     ms = {
         ["Enter the key to use Silence."] = "Masukkan kunci untuk guna Silence.",
@@ -2437,6 +2548,9 @@ local Translations = {
         ["OUTDATED"] = "LAPUK",
         ["Joining…"] = "Menyertai…",
         ["Could not join. Try again."] = "Gagal menyertai. Cuba lagi.",
+        ["Search"] = "Cari",
+        ["No game found"] = "Game tidak dijumpai",
+        ["Request a game"] = "Minta game",
     },
     hi = {
         ["Enter the key to use Silence."] = "Silence इस्तेमाल करने के लिए key डालें।",
@@ -2459,6 +2573,9 @@ local Translations = {
         ["OUTDATED"] = "पुराना",
         ["Joining…"] = "जॉइन हो रहा है…",
         ["Could not join. Try again."] = "जॉइन नहीं हो सका। फिर से कोशिश करो।",
+        ["Search"] = "खोजें",
+        ["No game found"] = "कोई गेम नहीं मिला",
+        ["Request a game"] = "गेम का अनुरोध करें",
     },
     bn = {
         ["Enter the key to use Silence."] = "Silence ব্যবহার করতে key দাও।",
@@ -2481,6 +2598,9 @@ local Translations = {
         ["OUTDATED"] = "পুরোনো",
         ["Joining…"] = "জয়েন হচ্ছে…",
         ["Could not join. Try again."] = "জয়েন করা যায়নি। আবার চেষ্টা করো।",
+        ["Search"] = "খুঁজুন",
+        ["No game found"] = "কোনো গেম পাওয়া যায়নি",
+        ["Request a game"] = "গেমের অনুরোধ করুন",
     },
     si = {
         ["Enter the key to use Silence."] = "Silence භාවිතයට යතුර ඇතුළත් කරන්න.",
@@ -2503,6 +2623,9 @@ local Translations = {
         ["OUTDATED"] = "යල් පැනපු",
         ["Joining…"] = "Join වෙමින්…",
         ["Could not join. Try again."] = "Join වෙන්න බැරි වුණා. ආයෙත් උත්සාහ කරන්න.",
+        ["Search"] = "සොයන්න",
+        ["No game found"] = "ගේම් එකක් හමු නොවීය",
+        ["Request a game"] = "ගේම් එකක් ඉල්ලන්න",
     },
     my = {
         ["Enter the key to use Silence."] = "Silence ကိုသုံးရန် ကီးကို ထည့်ပါ။",
@@ -2526,6 +2649,9 @@ local Translations = {
         ["OUTDATED"] = "ခေတ်နောက်ကျ",
         ["Joining…"] = "ဝင်ရောက်နေသည်…",
         ["Could not join. Try again."] = "ဝင်၍မရပါ။ ထပ်ကြိုးစားပါ။",
+        ["Search"] = "ရှာရန်",
+        ["No game found"] = "ဂိမ်းမတွေ့ပါ",
+        ["Request a game"] = "ဂိမ်းတောင်းဆိုရန်",
     },
     km = {
         ["Enter the key to use Silence."] = "បញ្ចូលសោដើម្បីប្រើ Silence។",
@@ -2549,6 +2675,9 @@ local Translations = {
         ["OUTDATED"] = "ហួសសម័យ",
         ["Joining…"] = "កំពុងចូល…",
         ["Could not join. Try again."] = "មិនអាចចូលបានទេ។ សូមព្យាយាមម្ដងទៀត។",
+        ["Search"] = "ស្វែងរក",
+        ["No game found"] = "រកមិនឃើញហ្គេមទេ",
+        ["Request a game"] = "ស្នើសុំហ្គេម",
     },
     ka = {
         ["Enter the key to use Silence."] = "შეიყვანე გასაღები Silence-ის გამოსაყენებლად.",
@@ -2572,6 +2701,9 @@ local Translations = {
         ["OUTDATED"] = "მოძველებული",
         ["Joining…"] = "შესვლა…",
         ["Could not join. Try again."] = "შესვლა ვერ მოხერხდა. სცადე თავიდან.",
+        ["Search"] = "ძებნა",
+        ["No game found"] = "თამაში ვერ მოიძებნა",
+        ["Request a game"] = "მოითხოვე თამაში",
     },
     kk = {
         ["Enter the key to use Silence."] = "Silence қолдану үшін кілтті енгіз.",
@@ -2595,6 +2727,9 @@ local Translations = {
         ["OUTDATED"] = "ЕСКІРГЕН",
         ["Joining…"] = "Қосылуда…",
         ["Could not join. Try again."] = "Қосылу мүмкін болмады. Қайталап көр.",
+        ["Search"] = "Іздеу",
+        ["No game found"] = "Ойын табылмады",
+        ["Request a game"] = "Ойын ұсыну",
     },
     sw = {
         ["Enter the key to use Silence."] = "Weka key ili utumie Silence.",
@@ -2617,6 +2752,9 @@ local Translations = {
         ["OUTDATED"] = "IMEPITWA",
         ["Joining…"] = "Inajiunga…",
         ["Could not join. Try again."] = "Imeshindwa kujiunga. Jaribu tena.",
+        ["Search"] = "Tafuta",
+        ["No game found"] = "Hakuna game iliyopatikana",
+        ["Request a game"] = "Omba game",
     },
 }
 

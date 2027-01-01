@@ -8,6 +8,7 @@ local Http = game:GetService("HttpService")
 local Marketplace = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local Teleport = game:GetService("TeleportService")
+local Texts = game:GetService("TextService")
 local Tween = game:GetService("TweenService")
 local Input = game:GetService("UserInputService")
 
@@ -25,9 +26,12 @@ local MARGIN = 14
 local GAP = 14
 local CAPTION = 66
 local TABS = 250
+local TITLE = 15
+local SMALL_TITLE = 11
 local LOGO = 40
 local CONTROLS = {
     Left = 14,
+    Closed = 22,
     Area = 200,
     Growth = 92 / 41,
     Gap = 12,
@@ -35,6 +39,15 @@ local CONTROLS = {
 local FADE = 16
 local BUTTON = Vector2.new(176, 50)
 local JOIN_SECONDS = 20
+local SEARCH = {
+    Height = 38,
+    Width = 220,
+    Opened = 260,
+    Smallest = 130,
+    Edge = 16,
+    Link = 46,
+    Seconds = 0.4,
+}
 
 local function new(class, props, parent)
     local object = Instance.new(class)
@@ -54,6 +67,16 @@ end
 
 local function font(weight)
     return Font.new("rbxassetid://12187365364", weight)
+end
+
+local function textWidth(label)
+    local params = Instance.new("GetTextBoundsParams")
+    params.Text = label.Text
+    params.Font = label.FontFace
+    params.Size = TITLE
+    params.Width = 2000
+    local found, bounds = pcall(Texts.GetTextBoundsAsync, Texts, params)
+    return found and bounds.X or 0
 end
 
 local function animate(object, seconds, props)
@@ -84,6 +107,14 @@ local function gameDetails()
         return Http:JSONDecode(game:HttpGet(GAME_DETAILS .. game.GameId)).data[1]
     end)
     return found and details or {rootPlaceId = game.PlaceId}
+end
+
+local function initials(text)
+    local letters = {}
+    for word in string.gmatch(text, "%w+") do
+        table.insert(letters, string.sub(word, 1, 1))
+    end
+    return table.concat(letters)
 end
 
 local function preload(url)
@@ -124,6 +155,7 @@ local function open(Library, games, texts)
     window.Sidebar.Visible = false
     window.SidebarButton.Holder.Visible = false
     local controls = window.Root.ControlArea.Controls
+    local narrowest = CONTROLS.Closed + controls.Size.X.Scale * CONTROLS.Area + CONTROLS.Gap
     local widest = CONTROLS.Left + controls.Size.X.Scale * CONTROLS.Area * CONTROLS.Growth + CONTROLS.Gap
     if window.LogoImage then
         window.LogoImage.ImageTransparency = 0
@@ -131,8 +163,10 @@ local function open(Library, games, texts)
     end
     function window:_header()
         local room = self.SizeX.value / 2 - TABS / 2 - widest - CONTROLS.Gap
-        local edge = (controls.Position.X.Scale + controls.Size.X.Scale) * CONTROLS.Area
-        self.TitleBlock.Position = UDim2.new((edge + CONTROLS.Gap) / self.SizeX.value, 0, 0, 12)
+        local place = self.Places[controls].X.Scale
+        local start = self.RightToLeft and 1 - place or place
+        local edge = (start + controls.Size.X.Scale) * CONTROLS.Area
+        self:Put(self.TitleBlock, UDim2.new((edge + CONTROLS.Gap) / self.SizeX.value, 0, 0, 12))
         self.TitleBlock.Size = UDim2.fromOffset(math.max(room, LOGO), 40)
         for _, label in ipairs(self.TitleLabels) do
             label.TextTransparency = room < LOGO * 2 and 1 or 0
@@ -268,19 +302,23 @@ local function open(Library, games, texts)
     local shelf = new("Frame", {
         BackgroundTransparency = 1,
         Position = UDim2.new(1, 0, 0, HEADER - FADE),
-        Size = UDim2.new(1, 0, 1, FADE - HEADER - 4),
+        Size = UDim2.new(1, 0, 1, FADE - HEADER - MARGIN),
         Visible = false,
         ZIndex = 6,
     }, pages)
-    local fade = new("Frame", {
-        Size = UDim2.new(1, 0, 0, FADE),
-        ZIndex = 2,
-    }, shelf)
-    window:_bind(fade, "BackgroundColor3", "Window")
-    new("UIGradient", {
-        Rotation = 90,
-        Transparency = NumberSequence.new(0, 1),
-    }, fade)
+    for edge = 0, 1 do
+        local fade = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, edge),
+            Position = UDim2.fromScale(0.5, edge),
+            Size = UDim2.new(1, -MARGIN * 2, 0, FADE),
+            ZIndex = 2,
+        }, shelf)
+        window:_bind(fade, "BackgroundColor3", "Window")
+        new("UIGradient", {
+            Rotation = 90,
+            Transparency = NumberSequence.new(edge, 1 - edge),
+        }, fade)
+    end
     local list = new("ScrollingFrame", {
         BackgroundTransparency = 1,
         Size = FULL,
@@ -314,17 +352,148 @@ local function open(Library, games, texts)
     end)
     round(marker)
 
+    local field = window:_glass({
+        Name = "HeaderSearch",
+        Size = UDim2.fromOffset(SEARCH.Height, SEARCH.Height),
+        Visible = false,
+        ZIndex = 9,
+    }, nil, window.Detail, true)
+    window:_icon("search", 18, window:_ink("Label"), {
+        AnchorPoint = CENTER,
+        Position = UDim2.new(0, SEARCH.Height / 2, 0.5, 0),
+    }, field.Content)
+    local box = new("TextBox", {
+        BackgroundTransparency = 1,
+        ClearTextOnFocus = false,
+        ClipsDescendants = true,
+        FontFace = font(Enum.FontWeight.Regular),
+        Position = UDim2.fromOffset(SEARCH.Height, 0),
+        Size = UDim2.new(1, -SEARCH.Height * 2 + 4, 1, 0),
+        Text = "",
+        TextSize = 16,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
+    }, field.Content)
+    window:_bind(box, "TextColor3", window:_ink("Label"))
+    window:_bind(box, "PlaceholderColor3", window:_ink("Secondary", 0.25))
+    window:_say(box, "PlaceholderText", "Search")
+    local clear = new("ImageButton", {
+        BackgroundTransparency = 1,
+        Image = Library:GetIcon("circle-x"),
+        AnchorPoint = CENTER,
+        Position = UDim2.new(1, -SEARCH.Height / 2, 0.5, 0),
+        Size = UDim2.fromOffset(17, 17),
+        ZIndex = 4,
+    }, field.Content)
+    window:_bind(clear, "ImageColor3", window:_ink("Secondary", 0.15))
+    local opener = new("TextButton", {
+        BackgroundTransparency = 1,
+        Text = "",
+        Size = FULL,
+        ZIndex = 3,
+    }, field.Content)
+    local press = select(2, window:_elastic(field))
+    window:_connect(opener.InputBegan, press)
+    window:_connect(box.InputBegan, press)
+
+    window.Places[tabs.Holder] = tabs.Holder.Position
+    window.Places[field.Holder] = field.Holder.Position
     local opened = 0
+    local isSearching = false
+    local sliding
+    local titles = {}
+    local function placeSearch(seconds)
+        local width = window.Detail.AbsoluteSize.X / math.max(window.Zoom.Scale, 0.01)
+        local taken = SEARCH.Edge + SEARCH.Link + SEARCH.Height + CONTROLS.Gap
+        local tabsWidth = math.min(TABS, width - taken - narrowest)
+        local middle = math.min(width / 2, width - taken - tabsWidth / 2)
+        local side = width - middle - tabsWidth / 2 - CONTROLS.Gap
+        local links = SEARCH.Edge + #window.HeaderButtons * SEARCH.Link
+        local room = side - links - CONTROLS.Gap
+        local isWide = room >= SEARCH.Smallest
+        local right = isWide and links or SEARCH.Edge + SEARCH.Link
+        local isOpen = isWide or isSearching
+        local size = isWide and math.min(room, SEARCH.Width)
+            or isSearching and math.min(width - right - narrowest, SEARCH.Opened)
+            or SEARCH.Height
+        local isHere = opened == 1
+        field.Holder.Visible = isHere
+        box.Visible = isOpen
+        opener.Visible = not isOpen
+        clear.Visible = isOpen and (box.Text ~= "" or not isWide)
+        tabs.Holder.Visible = isWide or not isSearching
+        for index, link in ipairs(window.HeaderButtons) do
+            local place = #window.HeaderButtons - index + 1
+            link.Holder.Visible = place == 1 or isWide or not isHere and SEARCH.Edge + place * SEARCH.Link <= side
+        end
+        window:Put(tabs.Holder, UDim2.new(0.5, middle - width / 2, 0, 31))
+        tabs.Holder.Size = UDim2.fromOffset(tabsWidth, 40)
+        local longest = 1
+        for _, length in pairs(titles) do
+            longest = math.max(longest, length)
+        end
+        local textSize = math.clamp(math.floor(TITLE * (tabsWidth / 2 - 16) / longest), SMALL_TITLE, TITLE)
+        for label in pairs(titles) do
+            label.TextSize = textSize
+        end
+        if sliding then
+            sliding:Cancel()
+            sliding = nil
+        end
+        local goal = UDim2.new(1, -right - size / 2, 0, 31)
+        local area = UDim2.fromOffset(size, SEARCH.Height)
+        if seconds and not window.Crossing then
+            goal = window:Flip(field.Holder, goal)
+            window.Places[field.Holder] = goal
+            sliding = animate(field.Holder, seconds, {
+                Position = goal,
+                Size = area,
+            })
+        else
+            window:Put(field.Holder, goal)
+            field.Holder.Size = area
+        end
+    end
+    local function setSearching(isOn)
+        if isSearching ~= isOn then
+            isSearching = isOn
+            placeSearch(SEARCH.Seconds)
+        end
+    end
+    window:_connect(opener.Activated, function()
+        setSearching(true)
+        box:CaptureFocus()
+    end)
+    window:_connect(box.Focused, function()
+        setSearching(true)
+    end)
+    window:_connect(box.FocusLost, function()
+        if box.Text == "" then
+            setSearching(false)
+        end
+    end)
+    window:_connect(clear.Activated, function()
+        box.Text = ""
+        box:ReleaseFocus()
+        setSearching(false)
+    end)
+
+    local function placePages(seconds)
+        animate(marker, seconds, {Position = window:Flip(marker, UDim2.new(opened / 2, 3, 0, 3))})
+        animate(current, seconds, {Position = window:Flip(current, UDim2.fromScale(-opened, 0))})
+        return animate(shelf, seconds, {Position = window:Flip(shelf, UDim2.new(1 - opened, 0, 0, HEADER - FADE))})
+    end
     local function openPage(index)
         if opened == index then
             return
         end
         opened = index
+        box.Text = ""
+        isSearching = false
+        placeSearch()
         current.Visible = true
         shelf.Visible = true
-        animate(marker, 0.45, {Position = UDim2.new(index / 2, 3, 0, 3)})
-        animate(current, 0.45, {Position = UDim2.fromScale(-index, 0)})
-        animate(shelf, 0.45, {Position = UDim2.new(1 - index, 0, 0, HEADER - FADE)}).Completed:Connect(function()
+        placePages(0.45).Completed:Connect(function()
             if opened == index then
                 current.Visible = index == 0
                 shelf.Visible = index == 1
@@ -334,13 +503,19 @@ local function open(Library, games, texts)
     for index, title in ipairs({"Now Playing", "Games"}) do
         local label = window:_text({
             Text = title,
-            TextSize = 15,
+            TextSize = TITLE,
             FontFace = font(Enum.FontWeight.SemiBold),
             TextXAlignment = Enum.TextXAlignment.Center,
             Position = UDim2.new((index - 1) / 2, 8, 0, 0),
             Size = UDim2.new(0.5, -16, 1, 0),
             ZIndex = 2,
         }, "Label", tabs.Content)
+        local function measure()
+            titles[label] = textWidth(label)
+            placeSearch()
+        end
+        window:_connect(label:GetPropertyChangedSignal("Text"), measure)
+        task.spawn(measure)
         local hit = new("TextButton", {
             BackgroundTransparency = 1,
             Text = "",
@@ -408,6 +583,7 @@ local function open(Library, games, texts)
         }, parent)
         round(circle)
         local icon = window:_icon("play", size / 2, white, {
+            Name = "Play",
             AnchorPoint = PLAY_CENTER,
             Position = MIDDLE,
         }, circle)
@@ -527,10 +703,37 @@ local function open(Library, games, texts)
             hover(false)
             join(entry, veil)
         end)
+        return cell
     end
+    local cells = {}
     for index, entry in ipairs(games) do
-        addTile(index, entry)
+        cells[entry] = addTile(index, entry)
     end
+    local nothing = new("Frame", {
+        BackgroundTransparency = 1,
+        Size = FULL,
+        Visible = false,
+    }, shelf)
+    window:_text({
+        Text = "No game found",
+        TextSize = 20,
+        FontFace = font(Enum.FontWeight.SemiBold),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        AnchorPoint = CENTER,
+        Position = UDim2.new(0.5, 0, 0.5, -46),
+        Size = UDim2.new(1, -48, 0, 28),
+    }, "Label", nothing)
+    local request = button(nothing, "Request a game", "discord", function()
+        window:_copyLink({
+            Title = "Discord",
+            Icon = "discord",
+            Color = Color3.fromHex("5865F2"),
+            Link = DISCORD,
+        })
+    end)
+    request.Position = UDim2.new(0.5, 0, 0.5, 14)
+    request.Size = UDim2.fromOffset(240, BUTTON.Y)
+    local shown = #games
 
     local function arrange()
         local width = window.Detail.AbsoluteSize.X / math.max(window.Zoom.Scale, 0.01)
@@ -540,7 +743,7 @@ local function open(Library, games, texts)
         local columns = width >= 840 and 3 or width >= 440 and 2 or 1
         local cell = math.floor((width - MARGIN * 2 - GAP * (columns - 1)) / columns)
         local height = math.floor(cell * 9 / 16) + CAPTION
-        local rows = math.ceil(#games / columns)
+        local rows = math.ceil(shown / columns)
         grid.CellSize = UDim2.fromOffset(cell, height)
         list.CanvasSize = UDim2.fromOffset(0, FADE + rows * (height + GAP))
 
@@ -548,30 +751,55 @@ local function open(Library, games, texts)
         window.TitleBlock.Visible = not isNarrow
         local bottom = isNarrow and BUTTON.Y + 44 or 24
         local right = isNarrow and 24 or BUTTON.X + 48
-        cover.Position = UDim2.new(0, 24, 1, -bottom - 72)
-        name.Position = UDim2.new(0, 114, 1, -bottom - 68)
+        window:Put(cover, UDim2.new(0, 24, 1, -bottom - 72))
+        window:Put(name, UDim2.new(0, 114, 1, -bottom - 68))
         name.Size = UDim2.new(1, -114 - right, 0, 36)
-        notice.Position = UDim2.new(0, 114, 1, -bottom - 30)
+        window:Put(notice, UDim2.new(0, 114, 1, -bottom - 30))
         notice.Size = UDim2.new(1, -114 - right, 0, 24)
-        viewGames.Position = isNarrow and UDim2.new(0.5, 0, 1, -24 - BUTTON.Y / 2)
-            or UDim2.new(1, -24 - BUTTON.X / 2, 1, -24 - 36)
+        window:Put(viewGames, isNarrow and UDim2.new(0.5, 0, 1, -24 - BUTTON.Y / 2)
+            or UDim2.new(1, -24 - BUTTON.X / 2, 1, -24 - 36))
         viewGames.Size = isNarrow and UDim2.new(1, -48, 0, BUTTON.Y) or UDim2.fromOffset(BUTTON.X, BUTTON.Y)
+        placeSearch()
     end
+    window:_connect(box:GetPropertyChangedSignal("Text"), function()
+        local found = window:_find(games, box.Text, function(entry)
+            return {entry.Name, initials(entry.Name)}
+        end)
+        for entry, cell in pairs(cells) do
+            cell.Visible = table.find(found, entry) ~= nil
+        end
+        shown = #found
+        nothing.Visible = shown == 0
+        list.CanvasPosition = Vector2.zero
+        arrange()
+    end)
     window:_connect(window.Detail:GetPropertyChangedSignal("AbsoluteSize"), arrange)
     arrange()
 
-    window:AddButton({
-        Icon = "discord",
-        Title = "Discord",
-        Color = Color3.fromHex("5865F2"),
-        Link = DISCORD,
-    })
     window:AddButton({
         Icon = "github",
         Title = "GitHub",
         Color = Color3.fromHex("24292F"),
         Link = GITHUB,
     })
+    window:AddButton({
+        Icon = "discord",
+        Title = "Discord",
+        Color = Color3.fromHex("5865F2"),
+        Link = DISCORD,
+    })
+    window:_modeIcon(window:AddButton({
+        Icon = "moon",
+        Callback = function()
+            window:_switchMode()
+        end,
+    }))
+    placeSearch()
+    window:Mirror(window.Root)
+    function window.OnDirectionChanged()
+        placePages(0)
+        placeSearch()
+    end
     return window
 end
 
