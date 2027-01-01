@@ -7,6 +7,7 @@ Official website: [silencescripts.net](https://silencescripts.net/). Browse game
 ## Supported Games
 
 - [Muscle Legends](https://silencescripts.net/games/3623096087/) <a href="https://scbenchmarks.proton-services.uk/script?id=1"><img src="https://scbenchmarks.proton-services.uk/badge?id=1" alt="SCBenchmarks" align="absmiddle"></a>
+- [Chop a Tree and Grow an Egg](https://silencescripts.net/games/86473586185495/)
 - [Legacy Tap Simulator](https://silencescripts.net/games/75992362647444/) (outdated)
 - [Steal An Egg](https://silencescripts.net/games/107778070777162/)
 - [Tap Simulator Reborn](https://silencescripts.net/games/72858262610964/)
@@ -20,7 +21,7 @@ Official website: [silencescripts.net](https://silencescripts.net/). Browse game
 loadstring(game:HttpGet("https://raw.githubusercontent.com/silencedevs/SilenceScripts/main/Loader/Loader.luau"))()
 ```
 
-    3. Enter the key when prompted (join our discord please or look at the code).
+3. Enter the key when prompted (join our discord please or look at the code).
 4. Select **Execute Silence**. The loader will automatically load the correct script for your game.
 
 ## Links
