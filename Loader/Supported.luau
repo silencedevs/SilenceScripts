@@ -55,6 +55,24 @@ local GAMES = {
         Script = "SpearAndHatch/SpearAndHatch.luau",
     },
     {
+        Name = "+1 Animal Rampage",
+        Universe = 10781131971,
+        Places = {91379343125946},
+        Script = "AnimalRampage/AnimalRampage.luau",
+    },
+    {
+        Name = "Knife For Animals",
+        Universe = 10781798986,
+        Places = {103535523451445},
+        Script = "KnifeForAnimals/KnifeForAnimals.luau",
+    },
+    {
+        Name = "Throw Powers for Superheroes",
+        Universe = 10784453814,
+        Places = {98454842475541},
+        Script = "ThrowPowers/ThrowPowers.luau",
+    },
+    {
         Name = "Tap Simulator Reborn",
         Universe = 10629695169,
         Places = {72858262610964},
